@@ -1,0 +1,74 @@
+============================================================
+ASSUMPTIONS LOG: Caravan option 3: streamflow and flood prediction in ungauged basins
+Analyst: you  |  Created: 2026-11-13
+============================================================
+Total assumptions: 12
+Validated: 3
+CRITICAL (unvalidated, low confidence, high impact): 4
+
+--- DATA ---
+  #1 [HIGH conf / HIGH impact | risk=5]
+    Base Caravan supports a simulation (hindcast) study, not a lead-time forecast study
+    Rationale: Timeseries hold only ERA5-Land reanalysis (39 vars, 1951-2023); no forecast forcings. Nearing et al. 2024's 5-day-lead result used forecast inputs
+    Validation: ✓ confirmed: camels_*.csv columns inspected 2026-11-13
+  #2 [LOW conf / CRITICAL impact | risk=9]
+    GRDC-Caravan's new basins are a fair stand-in for the under-covered world
+    Rationale: Measured: after removing 1,674 duplicates, 3,682 new basins, 43.8% outside Caravan's climate coverage; but Africa = 494 (South Africa 434, Namibia 51, Liberia 9) and Asia = 8 (Israel). No West/East Africa or South/Southeast Asia
+    Validation: ✗ not validated
+  #3 [LOW conf / CRITICAL impact | risk=9]
+    Each basin appears once, so a held-out basin is truly unseen
+    Rationale: Measured: 641 of 671 CAMELS-US ids also in HYSETS (median area ratio 0.995); 526 cross-source near-duplicate groups (0.01 deg, area within 5%); 30 co-located in-source pairs
+    Validation: ✗ not validated
+  #4 [MEDIUM conf / MEDIUM impact | risk=4]
+    FAO Penman-Monteith PET/aridity attributes are usable; ERA5-Land PET is not
+    Rationale: 8,248 basins have mean ERA5-Land PET above 10 mm/day (physically implausible); FAO-PM max is 6.1
+    Validation: ✗ not validated
+  #5 [LOW conf / HIGH impact | risk=8]
+    Streamflow gaps are unrelated to floods
+    Rationale: Gauges often fail or are rated poorly at extreme high flows; gaps may hide the very events being scored
+    Validation: ✗ not validated
+
+--- BUSINESS LOGIC ---
+  #6 [HIGH conf / CRITICAL impact | risk=6]
+    'Ungauged' means the basin's streamflow is never seen in training (spatial holdout)
+    Rationale: A temporal holdout on the same basin measures gauged skill; time-series-analysis skill's ARIMA + 20% temporal test is therefore not used
+    Validation: ✗ not validated
+  #7 [MEDIUM conf / HIGH impact | risk=6]
+    A flood is a daily flow above the basin's 1-, 2- or 5-year return level, estimated on training years only
+    Rationale: Matches Nearing et al. 2024 event framing; estimating on test years would leak
+    Validation: ✗ not validated
+
+--- STATISTICAL ---
+  #8 [HIGH conf / MEDIUM impact | risk=3]
+    NSE/KGE plus event hit and false-alarm rates are the right metrics; MAPE is not
+    Rationale: MAPE is undefined on zero-flow days (intermittent rivers) and ignores timing
+    Validation: ✗ not validated
+  #9 [LOW conf / HIGH impact | risk=8]
+    Basins in different folds are independent
+    Rationale: Nested basins share drainage area and forcing; random basin folds can leak
+    Validation: ✗ not validated
+  #11 [MEDIUM conf / HIGH impact | risk=6]
+    Nearest-neighbour distance in 8 standardised climate/size attributes is an adequate coverage measure
+    Rationale: Simple and transparent; but Nearing et al. 2026 use an IsolationForest/OCSVM/LOF ensemble on 88 HydroATLAS attributes, and topology (upstream/downstream gauges) also matters
+    Validation: ✗ not validated
+
+--- TECHNICAL ---
+  #10 [HIGH conf / MEDIUM impact | risk=3]
+    Derived data can be shared under CC BY 4.0
+    Rationale: Record licence is CC BY 4.0, but LamaH (859 basins) is CC BY-SA 4.0 and CAMELS-GB (671) is OGL v3
+    Validation: ✓ confirmed from licenses/*.md in the tarball
+  #12 [MEDIUM conf / MEDIUM impact | risk=4]
+    GRDC-Caravan data can be used for non-commercial research without further permission
+    Rationale: Record and license_grdc.md say CC BY 4.0, but also 'all hydrological data remain property of the owner' with per-country terms in LicensesCaravan.xlsx
+    Validation: ✓ partly: OK for non-commercial research use, with redistribution limits
+
+CRITICAL ASSUMPTIONS REQUIRING VALIDATION:
+  #2: GRDC-Caravan's new basins are a fair stand-in for the under-covered world
+    Plan: Report results per region; compare GRDC basins' coverage distances with the paper's global HydroBASINS OOD distribution to state which parts of the world they represent
+  #3: Each basin appears once, so a held-out basin is truly unseen
+    Plan: Drop camels_* duplicates of hysets_* (or keep one), group near-duplicates and nested basins into the same CV fold
+  #5: Streamflow gaps are unrelated to floods
+    Plan: Compare gap rate on days after top-1% precipitation vs all days, per source
+  #9: Basins in different folds are independent
+    Plan: Build nesting groups from shapefiles (or HydroATLAS ids) and keep each group in one fold
+assumptions_report       exit 1

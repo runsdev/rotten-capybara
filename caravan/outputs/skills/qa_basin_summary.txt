@@ -1,0 +1,9 @@
+../data-analytics-skills/05-stakeholder-communication/analysis-qa-checklist/scripts/qa_runner.py:80: UserWarning: Could not infer format, so each element will be parsed individually, falling back to `dateutil`. To ensure parsing is consistent and as-expected, please specify a format.
+  parsed = pd.to_datetime(df[col], errors="coerce", utc=False)
+
+QA Results: 4 checks | 0 FAIL | 0 WARN
+  [✓] row_count  — 16,299 rows
+  [✓] fully_null_columns
+  [✓] duplicate_rows
+  [✓] column_names
+qa_basin_summary         exit 0

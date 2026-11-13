@@ -1,0 +1,13 @@
+# Raw and intermediate data (about 130 GB, some under licence terms that bar redistribution).
+# The scripts and notebooks download it again; only the small derived data the pages are built from is kept.
+caravan/data/*
+!caravan/data/product_a/
+!caravan/data/product_b/
+
+# Local environments and scratch
+caravan/.venv/
+caravan/_shots/
+flood_whatif_data/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/

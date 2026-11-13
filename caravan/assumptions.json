@@ -1,0 +1,163 @@
+{
+  "analysis_name": "Caravan option 3: streamflow and flood prediction in ungauged basins",
+  "analyst": "you",
+  "created": "2026-11-13",
+  "assumptions": [
+    {
+      "id": 1,
+      "category": "data",
+      "assumption": "Base Caravan supports a simulation (hindcast) study, not a lead-time forecast study",
+      "rationale": "Timeseries hold only ERA5-Land reanalysis (39 vars, 1951-2023); no forecast forcings. Nearing et al. 2024's 5-day-lead result used forecast inputs",
+      "confidence": "high",
+      "impact_if_wrong": "high",
+      "validation_plan": "For lead-time skill, add Caravan MultiMet (CC BY 4.0) forecast products",
+      "validated": true,
+      "validation_result": "confirmed: camels_*.csv columns inspected 2026-11-13",
+      "validation_notes": null
+    },
+    {
+      "id": 2,
+      "category": "data",
+      "assumption": "GRDC-Caravan's new basins are a fair stand-in for the under-covered world",
+      "rationale": "Measured: after removing 1,674 duplicates, 3,682 new basins, 43.8% outside Caravan's climate coverage; but Africa = 494 (South Africa 434, Namibia 51, Liberia 9) and Asia = 8 (Israel). No West/East Africa or South/Southeast Asia",
+      "confidence": "low",
+      "impact_if_wrong": "critical",
+      "validation_plan": "Report results per region; compare GRDC basins' coverage distances with the paper's global HydroBASINS OOD distribution to state which parts of the world they represent",
+      "validated": false,
+      "validation_result": null,
+      "validation_notes": null
+    },
+    {
+      "id": 3,
+      "category": "data",
+      "assumption": "Each basin appears once, so a held-out basin is truly unseen",
+      "rationale": "Measured: 641 of 671 CAMELS-US ids also in HYSETS (median area ratio 0.995); 526 cross-source near-duplicate groups (0.01 deg, area within 5%); 30 co-located in-source pairs",
+      "confidence": "low",
+      "impact_if_wrong": "critical",
+      "validation_plan": "Drop camels_* duplicates of hysets_* (or keep one), group near-duplicates and nested basins into the same CV fold",
+      "validated": false,
+      "validation_result": null,
+      "validation_notes": null
+    },
+    {
+      "id": 4,
+      "category": "data",
+      "assumption": "FAO Penman-Monteith PET/aridity attributes are usable; ERA5-Land PET is not",
+      "rationale": "8,248 basins have mean ERA5-Land PET above 10 mm/day (physically implausible); FAO-PM max is 6.1",
+      "confidence": "medium",
+      "impact_if_wrong": "medium",
+      "validation_plan": "Use *_FAO_PM attributes and potential_evaporation_sum_FAO_PENMAN_MONTEITH forcing; ablate ERA5-Land PET",
+      "validated": false,
+      "validation_result": null,
+      "validation_notes": null
+    },
+    {
+      "id": 5,
+      "category": "data",
+      "assumption": "Streamflow gaps are unrelated to floods",
+      "rationale": "Gauges often fail or are rated poorly at extreme high flows; gaps may hide the very events being scored",
+      "confidence": "low",
+      "impact_if_wrong": "high",
+      "validation_plan": "Compare gap rate on days after top-1% precipitation vs all days, per source",
+      "validated": false,
+      "validation_result": null,
+      "validation_notes": null
+    },
+    {
+      "id": 6,
+      "category": "business_logic",
+      "assumption": "'Ungauged' means the basin's streamflow is never seen in training (spatial holdout)",
+      "rationale": "A temporal holdout on the same basin measures gauged skill; time-series-analysis skill's ARIMA + 20% temporal test is therefore not used",
+      "confidence": "high",
+      "impact_if_wrong": "critical",
+      "validation_plan": "Report k-fold-by-basin (PUB) and leave-one-region-out (PUR) separately",
+      "validated": false,
+      "validation_result": null,
+      "validation_notes": null
+    },
+    {
+      "id": 7,
+      "category": "business_logic",
+      "assumption": "A flood is a daily flow above the basin's 1-, 2- or 5-year return level, estimated on training years only",
+      "rationale": "Matches Nearing et al. 2024 event framing; estimating on test years would leak",
+      "confidence": "medium",
+      "impact_if_wrong": "high",
+      "validation_plan": "Check results are stable to annual-max vs peaks-over-threshold estimation",
+      "validated": false,
+      "validation_result": null,
+      "validation_notes": null
+    },
+    {
+      "id": 8,
+      "category": "statistical",
+      "assumption": "NSE/KGE plus event hit and false-alarm rates are the right metrics; MAPE is not",
+      "rationale": "MAPE is undefined on zero-flow days (intermittent rivers) and ignores timing",
+      "confidence": "high",
+      "impact_if_wrong": "medium",
+      "validation_plan": "",
+      "validated": false,
+      "validation_result": null,
+      "validation_notes": null
+    },
+    {
+      "id": 9,
+      "category": "statistical",
+      "assumption": "Basins in different folds are independent",
+      "rationale": "Nested basins share drainage area and forcing; random basin folds can leak",
+      "confidence": "low",
+      "impact_if_wrong": "high",
+      "validation_plan": "Build nesting groups from shapefiles (or HydroATLAS ids) and keep each group in one fold",
+      "validated": false,
+      "validation_result": null,
+      "validation_notes": null
+    },
+    {
+      "id": 10,
+      "category": "technical",
+      "assumption": "Derived data can be shared under CC BY 4.0",
+      "rationale": "Record licence is CC BY 4.0, but LamaH (859 basins) is CC BY-SA 4.0 and CAMELS-GB (671) is OGL v3",
+      "confidence": "high",
+      "impact_if_wrong": "medium",
+      "validation_plan": "Release LamaH-derived data under CC BY-SA, or exclude it from shared artefacts",
+      "validated": true,
+      "validation_result": "confirmed from licenses/*.md in the tarball",
+      "validation_notes": null
+    },
+    {
+      "id": 11,
+      "category": "statistical",
+      "assumption": "Nearest-neighbour distance in 8 standardised climate/size attributes is an adequate coverage measure",
+      "rationale": "Simple and transparent; but Nearing et al. 2026 use an IsolationForest/OCSVM/LOF ensemble on 88 HydroATLAS attributes, and topology (upstream/downstream gauges) also matters",
+      "confidence": "medium",
+      "impact_if_wrong": "high",
+      "validation_plan": "Step 3: compute the ensemble score and check rank agreement with the kNN distance; use whichever better predicts realized skill in step 6",
+      "validated": false,
+      "validation_result": null,
+      "validation_notes": null
+    },
+    {
+      "id": 12,
+      "category": "technical",
+      "assumption": "GRDC-Caravan data can be used for non-commercial research without further permission",
+      "rationale": "Record and license_grdc.md say CC BY 4.0, but also 'all hydrological data remain property of the owner' with per-country terms in LicensesCaravan.xlsx",
+      "confidence": "medium",
+      "impact_if_wrong": "medium",
+      "validation_plan": "Read LicensesCaravan.xlsx (in the zip) once downloaded; note any country with stricter terms",
+      "validated": true,
+      "validation_result": "partly: OK for non-commercial research use, with redistribution limits",
+      "validation_notes": "LicensesCaravan.xlsx: Brazil CC BY-ND 3.0 (472 basins), Czech CC BY-NC-ND 3.0, Belgium non-commercial; South Africa, Namibia, Liberia, Wallonia 'free to use' by personal communication only. Do not redistribute derived data from these sources."
+    },
+    {
+      "id": 13,
+      "category": "statistical",
+      "assumption": "Skill drop in out-of-coverage basins is caused by lack of coverage, not by worse input data there",
+      "rationale": "248 GRDC basins have long-term runoff above ERA5-Land precipitation (runoff ratio > 1), concentrated in Norway (76), Canada, New Zealand, Iceland and the Alps: a sign of precipitation undercatch in mountains and high latitudes, where several out-of-coverage regions lie",
+      "confidence": "low",
+      "impact_if_wrong": "high",
+      "validation_plan": "Add a forcing-quality covariate (runoff ratio, or agreement between ERA5-Land and MultiMet nowcasts) to the skill-vs-coverage regression; report results with and without runoff_ratio > 1 basins",
+      "validated": false,
+      "validation_result": null,
+      "validation_notes": null
+    }
+  ]
+}

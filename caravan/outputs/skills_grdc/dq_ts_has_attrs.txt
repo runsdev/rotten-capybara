@@ -1,0 +1,5 @@
+Referential integrity check: gauge_id → gauge_id
+  Total child rows:  5,356
+  Orphan rows:       0 (0.0%)
+  Status:            PASS
+dq_ts_has_attrs          exit 0

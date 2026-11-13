@@ -1,0 +1,39 @@
+Shape:   16,299 rows × 21 columns
+Memory:  6.27 MB
+
+Column types:
+  float64         17
+  str             4
+
+Per-column info:
+                            dtype  non_null  null_pct  unique                            sample
+gauge_id                      str     16299       0.0   16299                   camels_01013500
+source                        str     16299       0.0       7                            camels
+gauge_name                    str     16299       0.0   15733  Fish River near Fort Kent, Maine
+country                       str     16299       0.0      15          United States of America
+gauge_lat                 float64     16299       0.0   16222                          47.23739
+gauge_lon                 float64     16299       0.0   16218                         -68.58264
+area                      float64     16299       0.0   16264                       2297.683155
+aridity_ERA5_LAND         float64     16299       0.0   16166                          3.763929
+aridity_FAO_PM            float64     16299       0.0   16167                          0.492557
+frac_snow                 float64     16299       0.0    8906                          0.374538
+high_prec_dur             float64     16299       0.0   12767                          1.105263
+high_prec_freq            float64     16299       0.0    1189                          0.047433
+low_prec_dur              float64     16299       0.0   15899                          2.835099
+low_prec_freq             float64     16299       0.0    6041                          0.586037
+moisture_index_ERA5_LAND  float64     16299       0.0   16168                         -0.598445
+moisture_index_FAO_PM     float64     16299       0.0   16171                          0.537406
+p_mean                    float64     16299       0.0   16143                          3.175454
+pet_mean_ERA5_LAND        float64     16299       0.0   16166                         11.952184
+pet_mean_FAO_PM           float64     16299       0.0   16139                          1.564091
+seasonality_ERA5_LAND     float64     16299       0.0   16167                          0.849594
+seasonality_FAO_PM        float64     16299       0.0   16160                          0.972252
+
+Sample (5 rows):
+         gauge_id   source                                       gauge_name                  country  gauge_lat  gauge_lon          area  aridity_ERA5_LAND  aridity_FAO_PM  frac_snow  high_prec_dur  high_prec_freq  low_prec_dur  low_prec_freq  moisture_index_ERA5_LAND  moisture_index_FAO_PM   p_mean  pet_mean_ERA5_LAND  pet_mean_FAO_PM  seasonality_ERA5_LAND  seasonality_FAO_PM
+  hysets_06918060   hysets                   Marmaton River near Nevada, MO United States of America  37.862028 -94.399250   2771.404823           2.780662        0.868343        0.0       1.225102        0.061465      4.248516       0.685695                 -0.620252               0.205758 3.128451            8.699165         2.716569               0.308682            1.113787
+  hysets_02234308   hysets          HOWELL CREEK NEAR ALTAMONTE SPRINGS, FL United States of America  28.632499 -81.323123     59.195297           1.856313        1.098018        0.0       1.241650        0.043258      4.568038       0.592813                 -0.461630              -0.109916 2.992211            5.554479         3.285500               0.652510            0.778227
+  hysets_03287600   hysets N ELKHORN CR AT BRYAN STATION RD AT MONTROSE, KY United States of America  38.076466 -84.413269     55.342790           3.608174        0.675293        0.0       1.128755        0.054004      3.355638       0.621287                 -0.688915               0.331388 3.383495           12.208239         2.284849               0.431659            1.121293
+camelsbr_46105000 camelsbr                                        paratinga                   Brazil -12.696700 -43.226400 317098.424212           2.722273        1.280516        0.0       1.969595        0.039904      9.798176       0.588159                 -0.613888              -0.327918 3.002473            8.173552         3.844715               0.993316            1.407380
+   camelsgb_59001 camelsgb                              Tawe at Ynystanglws                    Wales  51.681515  -3.902687    226.666837           0.796449        0.350901        0.0       1.123077        0.029979      3.297994       0.472690                  0.193762               0.614573 3.971885            3.163403         1.393737               1.193361            0.801202
+eda_overview             exit 0

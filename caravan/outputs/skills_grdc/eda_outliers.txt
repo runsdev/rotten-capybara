@@ -1,0 +1,19 @@
+                  column  outlier_count  outlier_pct         min          max       mean  iqr_outliers  zscore_outliers
+                    area            768        14.34    1.935814 4.691073e+06 30982.4361           768               63
+            low_prec_dur            431         8.05    1.400585 2.358259e+01     4.6821           431              133
+          aridity_FAO_PM            386         7.21    0.027309 1.079523e+01     1.0433           386               95
+           high_prec_dur            376         7.02    0.000000 2.612637e+00     1.2505           376              148
+                  p_mean            209         3.90    0.426295 1.049710e+01     2.6646           209               87
+moisture_index_ERA5_LAND            160         2.99   -0.949276 1.013159e+00    -0.4190           160               78
+       aridity_ERA5_LAND            111         2.07   -0.016568 2.209628e+01     3.7267           111               72
+           low_prec_freq            101         1.89    0.001848 9.264887e-01     0.5991           101               62
+      pet_mean_ERA5_LAND             47         0.88   -0.029615 3.445887e+01     8.3704            47               29
+         pet_mean_FAO_PM             40         0.75    0.199418 6.372638e+00     2.1948            40               34
+          high_prec_freq             26         0.49    0.000000 7.152635e-02     0.0415            26                0
+               frac_snow             10         0.19    0.000000 8.072351e-01     0.1671             4               10
+               gauge_lat              0         0.00  -50.264600 7.893200e+01    25.0267             0                0
+               gauge_lon              0         0.00 -163.677100 1.778729e+02   -21.4957             0                0
+   moisture_index_FAO_PM              0         0.00   -0.913728 9.629109e-01     0.1878             0                0
+   seasonality_ERA5_LAND              0         0.00    0.017662 1.911533e+00     0.8914             0                0
+      seasonality_FAO_PM              0         0.00    0.142748 1.914519e+00     1.0914             0                0
+eda_outliers             exit 0

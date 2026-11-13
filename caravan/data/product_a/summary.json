@@ -1,0 +1,328 @@
+{
+ "reference": {
+  "gauge_basins": 19981,
+  "sat_basins": 11001,
+  "knn_threshold": 0.488,
+  "tropical_share_gauges": 6.4
+ },
+ "indonesia": {
+  "units": 6701,
+  "area_km2": 1899559,
+  "pop": 269697231,
+  "pop_raster_total": 273523621
+ },
+ "outside": {
+  "out_knn": {
+   "units": 86.5,
+   "area": 84.4,
+   "pop": 71.4
+  },
+  "out_iso": {
+   "units": 82.1,
+   "area": 80.0,
+   "pop": 68.3
+  },
+  "out_lof": {
+   "units": 72.2,
+   "area": 67.7,
+   "pop": 51.2
+  },
+  "out_sat": {
+   "units": 42.1,
+   "area": 39.5,
+   "pop": 34.7
+  }
+ },
+ "pop_outside_knn_millions": 192.6,
+ "sat_threshold": 0.488,
+ "median_dist": {
+  "gauge": 0.817,
+  "sat": 0.443
+ },
+ "by_island": {
+  "Bali & Nusa Tenggara": {
+   "units": 251,
+   "pop_m": 14.7,
+   "area_k": 74,
+   "pct_pop_outside": 40.3,
+   "pct_pop_outside_sat": 31.3
+  },
+  "Java": {
+   "units": 515,
+   "pop_m": 148.9,
+   "area_k": 134,
+   "pct_pop_outside": 70.7,
+   "pct_pop_outside_sat": 37.8
+  },
+  "Kalimantan": {
+   "units": 2014,
+   "pop_m": 16.9,
+   "area_k": 537,
+   "pct_pop_outside": 89.5,
+   "pct_pop_outside_sat": 18.3
+  },
+  "Maluku": {
+   "units": 233,
+   "pop_m": 3.4,
+   "area_k": 76,
+   "pct_pop_outside": 96.6,
+   "pct_pop_outside_sat": 26.4
+  },
+  "Papua": {
+   "units": 1464,
+   "pop_m": 7.9,
+   "area_k": 414,
+   "pct_pop_outside": 96.2,
+   "pct_pop_outside_sat": 68.4
+  },
+  "Sulawesi": {
+   "units": 522,
+   "pop_m": 20.5,
+   "area_k": 189,
+   "pct_pop_outside": 64.7,
+   "pct_pop_outside_sat": 33.2
+  },
+  "Sumatra": {
+   "units": 1702,
+   "pop_m": 57.4,
+   "area_k": 476,
+   "pct_pop_outside": 73.6,
+   "pct_pop_outside_sat": 28.7
+  }
+ },
+ "top_pop_outside": [
+  {
+   "HYBAS_ID": 5090009440,
+   "island": "Java",
+   "province": "Jawa Barat",
+   "pop": 4663839.0,
+   "analog_country": "Brazil",
+   "ratio": 1.96
+  },
+  {
+   "HYBAS_ID": 5090009460,
+   "island": "Java",
+   "province": "Jakarta Raya",
+   "pop": 3304584.0,
+   "analog_country": "Brazil",
+   "ratio": 1.31
+  },
+  {
+   "HYBAS_ID": 5090009400,
+   "island": "Java",
+   "province": "Banten",
+   "pop": 2781671.0,
+   "analog_country": "Brazil",
+   "ratio": 1.83
+  },
+  {
+   "HYBAS_ID": 5090010290,
+   "island": "Java",
+   "province": "Jawa Tengah",
+   "pop": 2385953.0,
+   "analog_country": "Brazil",
+   "ratio": 1.02
+  },
+  {
+   "HYBAS_ID": 5090010750,
+   "island": "Java",
+   "province": "Jawa Timur",
+   "pop": 2027479.0,
+   "analog_country": "Australia",
+   "ratio": 1.24
+  },
+  {
+   "HYBAS_ID": 5090215710,
+   "island": "Java",
+   "province": "Yogyakarta",
+   "pop": 1978553.0,
+   "analog_country": "Brazil",
+   "ratio": 1.46
+  },
+  {
+   "HYBAS_ID": 5090208030,
+   "island": "Java",
+   "province": "Jawa Barat",
+   "pop": 1826508.0,
+   "analog_country": "Puerto Rico",
+   "ratio": 1.48
+  },
+  {
+   "HYBAS_ID": 5090208000,
+   "island": "Java",
+   "province": "Jawa Barat",
+   "pop": 1764063.0,
+   "analog_country": "Australia",
+   "ratio": 1.42
+  },
+  {
+   "HYBAS_ID": 5090009340,
+   "island": "Java",
+   "province": "Banten",
+   "pop": 1596526.0,
+   "analog_country": "Brazil",
+   "ratio": 1.08
+  },
+  {
+   "HYBAS_ID": 5090009410,
+   "island": "Java",
+   "province": "Banten",
+   "pop": 1479069.0,
+   "analog_country": "Australia",
+   "ratio": 1.57
+  }
+ ],
+ "analog_countries": {
+  "Brazil": 2970,
+  "Australia": 2677,
+  "Puerto Rico": 583,
+  "Jamaica": 303,
+  "Mexico": 76,
+  "New Zealand": 63
+ },
+ "calibration": [
+  {
+   "country": "Canada",
+   "units": 37227,
+   "gauges": 2125,
+   "area_in": 36.2,
+   "area_removed": 87.9,
+   "median_in": 0.381,
+   "median_removed": 0.888
+  },
+  {
+   "country": "Norway",
+   "units": 1218,
+   "gauges": 206,
+   "area_in": 60.2,
+   "area_removed": 82.5,
+   "median_in": 0.506,
+   "median_removed": 0.787
+  },
+  {
+   "country": "Chile",
+   "units": 2720,
+   "gauges": 505,
+   "area_in": 53.9,
+   "area_removed": 79.6,
+   "median_in": 0.527,
+   "median_removed": 0.746
+  },
+  {
+   "country": "Brazil",
+   "units": 31644,
+   "gauges": 1150,
+   "area_in": 28.6,
+   "area_removed": 75.5,
+   "median_in": 0.364,
+   "median_removed": 0.684
+  },
+  {
+   "country": "United States of America",
+   "units": 35218,
+   "gauges": 11952,
+   "area_in": 13.1,
+   "area_removed": 67.0,
+   "median_in": 0.208,
+   "median_removed": 0.593
+  },
+  {
+   "country": "Australia",
+   "units": 28683,
+   "gauges": 805,
+   "area_in": 24.8,
+   "area_removed": 56.7,
+   "median_in": 0.395,
+   "median_removed": 0.531
+  },
+  {
+   "country": "United Kingdom",
+   "units": 930,
+   "gauges": 671,
+   "area_in": 10.4,
+   "area_removed": 45.0,
+   "median_in": 0.184,
+   "median_removed": 0.466
+  },
+  {
+   "country": "Austria",
+   "units": 328,
+   "gauges": 610,
+   "area_in": 0.9,
+   "area_removed": 37.9,
+   "median_in": 0.073,
+   "median_removed": 0.417
+  },
+  {
+   "country": "Germany",
+   "units": 1380,
+   "gauges": 471,
+   "area_in": 0.1,
+   "area_removed": 22.5,
+   "median_in": 0.19,
+   "median_removed": 0.397
+  },
+  {
+   "country": "South Africa",
+   "units": 4692,
+   "gauges": 434,
+   "area_in": 9.8,
+   "area_removed": 16.6,
+   "median_in": 0.289,
+   "median_removed": 0.362
+  }
+ ],
+ "units_with_floods": 3447,
+ "compare": {
+  "pre_mm_syr": {
+   "ref_median": 931.0909920265864,
+   "idn_median": 2721.0,
+   "pct_ref_below": 99.7
+  },
+  "ari_ix_sav": {
+   "ref_median": 92.38343126049722,
+   "idn_median": 177.0,
+   "pct_ref_below": 91.8
+  },
+  "tmp_dc_syr": {
+   "ref_median": 90.87836885649884,
+   "idn_median": 257.0,
+   "pct_ref_below": 99.1
+  },
+  "cmi_ix_syr": {
+   "ref_median": -7.834400555359862,
+   "idn_median": 43.0,
+   "pct_ref_below": 92.3
+  },
+  "snw_pc_syr": {
+   "ref_median": 11.804968421469662,
+   "idn_median": 0.0,
+   "pct_ref_below": 0.0
+  },
+  "pet_mm_syr": {
+   "ref_median": 1005.5025711587164,
+   "idn_median": 1552.0,
+   "pct_ref_below": 94.6
+  },
+  "slp_dg_sav": {
+   "ref_median": 44.351576739291566,
+   "idn_median": 60.0,
+   "pct_ref_below": 58.4
+  },
+  "area": {
+   "ref_median": 326.4606547922478,
+   "idn_median": 422.4,
+   "pct_ref_below": 55.0
+  }
+ },
+ "labels": {
+  "pre_mm_syr": "annual rainfall",
+  "ari_ix_sav": "wetness (aridity index)",
+  "tmp_dc_syr": "air temperature",
+  "cmi_ix_syr": "climate moisture index",
+  "snw_pc_syr": "snow cover",
+  "pet_mm_syr": "potential evaporation",
+  "slp_dg_sav": "terrain slope",
+  "area": "basin size"
+ }
+}

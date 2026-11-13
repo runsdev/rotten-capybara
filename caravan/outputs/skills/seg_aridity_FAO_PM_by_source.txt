@@ -1,0 +1,23 @@
+======================================================================
+  SEGMENTATION ANALYSIS: ARIDITY_FAO_PM by SOURCE
+  Aggregation: mean  |  Overall mean: 0.98  |  N=16,299
+======================================================================
+
+  Segment                      N   Share         Value    Index   Notable
+  ----------------------------------------------------------------
+  camelsaus                  561    3.4%          1.58     160   *** 
+  lamah                      859    5.3%          0.47      48   *** 
+  camelsgb                   671    4.1%          0.55      56   *** 
+  camelscl                   505    3.1%          1.02     103   
+  hysets                  12,162   74.6%          1.01     103   *** 
+  camelsbr                   870    5.3%          0.97      98   
+  camels                     671    4.1%          0.97      99   
+
+  OVER-INDEXING SEGMENTS (index ≥ 120):
+    - camelsaus: index 160
+
+  UNDER-INDEXING SEGMENTS (index ≤ 80):
+    - lamah: index 48
+    - camelsgb: index 56
+======================================================================
+seg_aridity_FAO_PM_by_source exit 0

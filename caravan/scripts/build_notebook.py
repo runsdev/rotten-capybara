@@ -1,0 +1,489 @@
+"""Write notebooks/indonesia_flood_whatif.ipynb (self-contained; runs in Google Colab or any Jupyter).
+
+Basin labels for Indonesia (island, province, city) are embedded from labels.json, computed locally from
+Natural Earth admin-1 (public domain) so the notebook does not need the 40 MB provinces file.
+Usage: python3 scripts/build_notebook.py <labels.json>
+"""
+import json
+import sys
+from pathlib import Path
+
+import nbformat as nbf
+
+labels = json.load(open(sys.argv[1]))
+LABELS = {int(k): v for k, v in labels["labels"].items()}
+CITIES = {int(k): v for k, v in labels["cities"].items()}
+
+md, code = nbf.v4.new_markdown_cell, nbf.v4.new_code_cell
+cells = [
+md(r"""# Indonesia Flood What-If
+
+Predict how likely a **satellite-visible river flood** is in an Indonesian river basin, given recent rain and soil wetness.
+
+This notebook runs end to end on open data:
+
+1. Downloads only the parts it needs (533 MB) from [DELUGE](https://zenodo.org/records/23733318), which links 43,978 satellite-mapped flood days to 11,124 river basins worldwide, with daily ERA5-Land weather from 1999 to 2026. DELUGE is CC BY 4.0; the flood maps it draws on (Global Flood Database, UNOSAT, WorldFloods) remain under their providers' terms.
+2. Builds features: rain over the last 7 and 30 days and topsoil moisture, both raw and relative to each basin's own record.
+3. Trains a gradient-boosted model on every basin outside Indonesia. "No flood" examples come from other days in the same basin, so the model learns *when* floods happen, not *where satellites looked*.
+4. Tests on Indonesia's 123 basins and 416 mapped flood days, against rainfall-only baselines.
+5. Ends **ready for input**: call `predict(...)` or use the sliders.
+
+**Runtime:** about 4 minutes from an empty folder on 2 CPU cores, the size of Colab's free tier (measured: 2.6 minutes to download 533 MB from Zenodo, whose speed varies, and about 1.5 minutes to compute). Peak memory is 3.2 GB. Use *Runtime → Run all*; no GPU is needed. Setting `RUN_ABLATIONS = True` adds four comparison models, about 40 seconds more.
+
+**What it predicts, and what it does not.** Flood days come from satellite images (MODIS, Sentinel and others). Floods under cloud and small floods are often missed, so a "no flood" day may still have flooded. The output is a ranking of how flood-prone the conditions are *for that basin*, not a warning or a probability you can act on.
+"""),
+code(r"""# Packages. Colab already has most of them; numcodecs reads the compressed weather arrays.
+# pip may say "you may need to restart the kernel": not needed here, nothing it installs was loaded yet.
+%pip install -q numcodecs pyarrow shapely scikit-learn ipywidgets matplotlib joblib"""),
+code(r"""import io, os, re, json, time, zlib, base64, zipfile, urllib.request
+from concurrent.futures import ThreadPoolExecutor
+import numpy as np
+import pandas as pd
+
+DATA_DIR = os.environ.get("WHATIF_DATA", "flood_whatif_data")
+DELUGE_ZIP = "https://zenodo.org/api/records/23733318/files/DELUGE_Spatial_Timeseries.zip/content"
+NE_COUNTRIES = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_50m_admin_0_countries.geojson"
+RUN_ABLATIONS = os.environ.get("WHATIF_ABLATIONS") == "1"   # set to True to also train four comparison models
+os.makedirs(DATA_DIR, exist_ok=True)
+rng = np.random.default_rng(0)"""),
+md(r"""## 1. Download the open data
+
+DELUGE ships as one 6.4 GB zip. Instead of downloading all of it, the code reads the zip's table of contents over HTTP and fetches only the members it needs, several at a time. Each file is checked against the checksum stored in the zip, and files already on disk are skipped, so re-running is cheap."""),
+code(r"""UA = {"User-Agent": "indonesia-flood-whatif-notebook"}
+
+def http_get(url, start=None, end=None, tries=7):
+    headers = dict(UA)
+    if start is not None:
+        headers["Range"] = f"bytes={start}-{end}"
+    for k in range(tries):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=180) as r:
+                data, info = r.read(), r.headers
+            if start is not None and len(data) != end - start + 1:
+                raise IOError(f"short read: {len(data)} of {end - start + 1} bytes")
+            return data, info
+        except Exception as e:
+            if k == tries - 1:
+                raise
+            wait = min(60, 2 ** k)
+            print(f"  retrying in {wait}s after: {e}")
+            time.sleep(wait)
+
+
+class RemoteFile(io.RawIOBase):
+    # Seekable read-only view of a URL, so the zipfile module can read the archive's directory.
+    def __init__(self, url):
+        self.url, self.pos = url, 0
+        self.size = int(re.search(r"/(\d+)$", http_get(url, 0, 0)[1]["Content-Range"]).group(1))
+    def readable(self): return True
+    def seekable(self): return True
+    def tell(self): return self.pos
+    def seek(self, off, whence=0):
+        self.pos = (off, self.pos + off, self.size + off)[whence]
+        return self.pos
+    def readinto(self, b):
+        if self.pos >= self.size:
+            return 0
+        data = http_get(self.url, self.pos, min(self.pos + len(b), self.size) - 1)[0]
+        b[:len(data)] = data
+        self.pos += len(data)
+        return len(data)
+
+
+def fetch_zip_members(url, pattern, out_dir, workers=8, part=16 << 20, slack=64 << 10):
+    remote = RemoteFile(url)
+    zf = zipfile.ZipFile(io.BufferedReader(remote, buffer_size=1 << 20))
+    want = [i for i in zf.infolist() if not i.is_dir() and re.match(pattern, i.filename)]
+    todo = [i for i in want if not (os.path.exists(os.path.join(out_dir, i.filename))
+                                    and os.path.getsize(os.path.join(out_dir, i.filename)) == i.file_size)]
+    print(f"{len(want)} files wanted, {len(todo)} to download ({sum(i.compress_size for i in todo) / 1e6:.0f} MB)")
+    end = lambda i: i.header_offset + 30 + len(i.filename.encode()) + slack + i.compress_size
+    # neighbouring small members share one request; big members are split into parallel parts
+    groups, cur = [], []
+    for i in sorted(todo, key=lambda i: i.header_offset):
+        if cur and (end(i) - cur[0].header_offset > part or i.compress_size > part):
+            groups.append(cur); cur = []
+        cur.append(i)
+        if i.compress_size > part:
+            groups.append(cur); cur = []
+    if cur:
+        groups.append(cur)
+    jobs = []
+    for gi, g in enumerate(groups):
+        a, b = g[0].header_offset, min(end(g[-1]), remote.size) - 1
+        jobs += [(gi, s, min(s + part, b + 1) - 1) for s in range(a, b + 1, part)]
+    with ThreadPoolExecutor(workers) as ex:
+        parts = list(ex.map(lambda j: (j[0], j[1], http_get(url, j[1], j[2])[0]), jobs))
+    done = 0
+    for gi, g in enumerate(groups):
+        buf = b"".join(d for k, _, d in sorted(parts, key=lambda p: p[1]) if k == gi)
+        base = g[0].header_offset
+        for i in g:
+            h = i.header_offset - base
+            assert buf[h:h + 4] == b"PK\x03\x04", f"bad local header for {i.filename}"
+            n, e = int.from_bytes(buf[h + 26:h + 28], "little"), int.from_bytes(buf[h + 28:h + 30], "little")
+            raw = buf[h + 30 + n + e: h + 30 + n + e + i.compress_size]
+            data = raw if i.compress_type == zipfile.ZIP_STORED else zlib.decompress(raw, -15)
+            assert zlib.crc32(data) & 0xFFFFFFFF == i.CRC, f"checksum mismatch for {i.filename}"
+            path = os.path.join(out_dir, i.filename)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "wb") as f:
+                f.write(data)
+            done += 1
+    print(f"downloaded and verified {done} files")
+
+
+t0 = time.time()
+fetch_zip_members(DELUGE_ZIP,
+                  r"^(A_Spatial/(attributes\.csv|basins\.geoparquet)$|B_Timeseries/meteorology\.zarr/"
+                  r"(basin|date|total_precipitation|volumetric_soil_water_layer_1)/)", DATA_DIR)
+ne_path = os.path.join(DATA_DIR, "ne_50m_admin_0_countries.geojson")
+if not os.path.exists(ne_path):
+    open(ne_path, "wb").write(http_get(NE_COUNTRIES)[0])
+print(f"data ready in {time.time() - t0:.0f}s")"""),
+md(r"""## 2. Load the weather and the flood record
+
+The weather is stored as Zarr v3 arrays. A small reader decodes the chunks with `numcodecs` directly, which avoids version clashes with whatever `zarr` package the runtime has."""),
+code(r"""import numcodecs
+
+def read_zarr_v3(path):
+    meta = json.load(open(os.path.join(path, "zarr.json")))
+    shape, chunk = meta["shape"], meta["chunk_grid"]["configuration"]["chunk_shape"]
+    dtype = np.dtype({"float32": "f4", "float64": "f8", "int64": "i8", "int32": "i4"}[meta["data_type"]])
+    out = np.full(shape, meta.get("fill_value", 0) if dtype.kind != "f" else np.nan, dtype)
+    for idx in np.ndindex(*[-(-s // c) for s, c in zip(shape, chunk)]):
+        chunk_path = os.path.join(path, "c", *map(str, idx))
+        if not os.path.exists(chunk_path):      # zarr omits chunks that hold only the fill value
+            continue
+        raw = open(chunk_path, "rb").read()
+        for c in reversed(meta["codecs"]):
+            name = c["name"]
+            if name == "blosc":
+                raw = numcodecs.Blosc().decode(raw)
+            elif name == "zstd":
+                raw = numcodecs.Zstd().decode(raw)
+            elif name == "gzip":
+                raw = numcodecs.GZip().decode(raw)
+            elif name == "bytes":
+                endian = "<" if c.get("configuration", {}).get("endian", "little") == "little" else ">"
+                arr = np.frombuffer(raw, dtype=dtype.newbyteorder(endian)).reshape(chunk)
+            else:
+                raise ValueError(f"unsupported codec {name}")
+        sl = tuple(slice(i * c, min((i + 1) * c, s)) for i, c, s in zip(idx, chunk, shape))
+        out[sl] = arr[tuple(slice(0, x.stop - x.start) for x in sl)]
+    return out
+
+Z = os.path.join(DATA_DIR, "B_Timeseries/meteorology.zarr")
+dates = pd.Timestamp("1970-01-01") + pd.to_timedelta(read_zarr_v3(f"{Z}/date"), unit="D")
+basin_ids = read_zarr_v3(f"{Z}/basin")
+P = read_zarr_v3(f"{Z}/total_precipitation")              # mm per day, basins x days
+S = read_zarr_v3(f"{Z}/volumetric_soil_water_layer_1")    # m3/m3, top 7 cm of soil
+P = np.nan_to_num(P, nan=0.0); P[P < 0] = 0               # ERA5-Land has small negative artefacts
+import warnings
+with warnings.catch_warnings():                           # a few tiny island basins have no soil data at all
+    warnings.simplefilter("ignore", RuntimeWarning)
+    S = np.where(np.isnan(S), np.nanmedian(S, axis=1, keepdims=True), S)
+S = np.nan_to_num(S, nan=float(np.nanmedian(S)))
+T = len(dates)
+print(f"{len(basin_ids):,} basins x {T:,} days, {dates[0].date()} to {dates[-1].date()}")
+
+basins = pd.read_parquet(os.path.join(DATA_DIR, "A_Spatial/basins.geoparquet"), columns=["flood_event_dates", "geometry"])
+assert (basins.index.to_numpy() == basin_ids).all(), "basin order differs between files"
+att = pd.read_csv(os.path.join(DATA_DIR, "A_Spatial/attributes.csv")).set_index("HYBAS_ID").loc[basin_ids]
+events = {}
+for i, s in enumerate(basins.flood_event_dates):
+    ts = np.searchsorted(dates.values, pd.to_datetime(s.split(", ")).values)
+    events[i] = sorted({int(t) for t in ts if 0 <= t < T})
+print(f"{sum(len(v) for v in events.values()):,} mapped flood days")"""),
+code(r"""import shapely
+
+ne = {f["properties"]["ADM0_A3"]: (shapely.geometry.shape(f["geometry"]), f["properties"]["SUBREGION"])
+      for f in json.load(open(ne_path))["features"]}
+geom = shapely.from_wkb(basins.geometry.values)
+idn_poly = ne["IDN"][0]
+in_idn = shapely.contains(idn_poly, shapely.point_on_surface(geom))      # Indonesian test basins
+touch_idn = shapely.intersects(idn_poly, geom)                           # never used for training
+lat = shapely.get_y(shapely.point_on_surface(geom))
+tropical = np.abs(lat) < 23.44
+sea = shapely.union_all([p for p, s in ne.values() if s == "South-Eastern Asia"])
+touch_sea = shapely.intersects(sea, geom)                                 # for the comparison runs
+print(f"Indonesian basins: {in_idn.sum()} (test), touching Indonesia: {touch_idn.sum()} (excluded from training)")"""),
+md(r"""### Rain around mapped flood days
+
+Before choosing features, look at the data: average rain, as a standardised anomaly, in the days around each mapped flood."""),
+code(r"""import matplotlib.pyplot as plt
+LAGS = np.arange(-30, 6)
+_mu, _sd = P.mean(1), P.std(1) + 1e-6
+
+def composite(mask):
+    ev = np.array([(i, t) for i in np.flatnonzero(mask) for t in events[i] if 30 <= t < T - 5])
+    z = [((P[ev[:, 0], ev[:, 1] + L] - _mu[ev[:, 0]]) / _sd[ev[:, 0]]).mean() for L in LAGS]
+    return np.array(z), len(ev)
+
+fig, ax = plt.subplots(figsize=(7, 3))
+for name, mask, color in [("Worldwide, outside Indonesia", ~touch_idn, "#2a78d6"), ("Indonesia", in_idn, "#eb6834")]:
+    z, n = composite(mask)
+    ax.plot(LAGS, z, color=color, lw=2, label=f"{name} ({n:,} flood days)")
+    print(f"{name}: highest rain anomaly {LAGS[z.argmax()]} days from the mapped date")
+ax.axhline(0, color="#898781", lw=1); ax.axvline(0, color="#c3c2b7", lw=1)
+ax.set_xlabel("Days from the mapped flood date"); ax.set_ylabel("Rain anomaly (standard deviations)")
+ax.set_title("Rain stays above normal for a month and peaks in the last few days", loc="left", fontsize=11)
+ax.legend(frameon=False, fontsize=8); plt.tight_layout(); plt.show()"""),
+md(r"""## 3. Features
+
+For each basin and day:
+
+| Feature | Meaning |
+|---|---|
+| `rain_7d`, `rain_30d` | rain over the last 7 and 30 days, in mm |
+| `soil` | topsoil moisture, m³/m³ |
+| `rain_7d_rel`, `rain_30d_rel` | the same rain divided by that basin's 99th-percentile value |
+| `soil_rel` | topsoil moisture scaled to the basin's own range (0 = driest 1%, 1 = wettest 1%) |
+| basin attributes | log area, mean annual rain, aridity, slope, elevation, temperature (HydroATLAS) |
+
+The windows come from the plot above. Rain stays above normal through the month before a mapped flood and peaks in the last few days; for Indonesia's floods it jumps three days before the mapped date. A 7-day window catches the peak and a 30-day window the wet spell."""),
+code(r"""# rain over the last 7 and 30 days for every basin and day, built in blocks of basins to keep memory low
+R7, R30 = np.empty(P.shape, np.float32), np.empty(P.shape, np.float32)
+for a in range(0, P.shape[0], 1024):
+    c = np.concatenate([np.zeros((len(P[a:a + 1024]), 1)), np.cumsum(P[a:a + 1024], axis=1, dtype=np.float64)], axis=1)
+    for k, R in ((7, R7), (30, R30)):
+        R[a:a + 1024, k - 1:] = c[:, k:] - c[:, :T - k + 1]
+        R[a:a + 1024, :k - 1] = c[:, 1:k]
+del c
+Q7 = np.quantile(R7, 0.99, axis=1) + 1e-3
+Q30 = np.quantile(R30, 0.99, axis=1) + 1e-3
+S_LO, S_HI = np.quantile(S, 0.01, axis=1), np.quantile(S, 0.99, axis=1) + 1e-4
+
+STATIC = ["pre_mm_syr", "ari_ix_sav", "slp_dg_sav", "ele_mt_sav", "tmp_dc_syr"]
+stat = np.c_[np.log10(att["area"].to_numpy(float)), att[STATIC].to_numpy(float)]
+FEATURES = ["rain_7d", "rain_30d", "soil", "rain_7d_rel", "rain_30d_rel", "soil_rel", "log_area"] + STATIC
+
+def features(i, t):
+    i, t = np.asarray(i), np.asarray(t)
+    return np.c_[R7[i, t], R30[i, t], S[i, t], R7[i, t] / Q7[i], R30[i, t] / Q30[i],
+                 (S[i, t] - S_LO[i]) / (S_HI[i] - S_LO[i]), stat[i]]
+print(len(FEATURES), "features")"""),
+md(r"""## 4. Train on the rest of the world
+
+Every flood day outside Indonesia is a positive example. Negatives are ten random days from the **same basin**, at least ten days away from any of its mapped floods. Monotonic constraints make the model obey common sense: more rain or wetter soil can never lower the prediction."""),
+code(r"""from sklearn.ensemble import HistGradientBoostingClassifier
+
+def training_rows(mask, neg_per_pos=10, buffer=10, drop_year=None):
+    I, Tt, y = [], [], []
+    for i in np.where(mask)[0]:
+        pos = [t for t in events[i] if t >= 30 and (drop_year is None or dates[t].year != drop_year)]
+        if not pos:
+            continue
+        bad = np.zeros(T, bool); bad[:30] = True
+        for t in events[i]:
+            bad[max(t - buffer, 0):t + buffer + 1] = True
+        cand = np.flatnonzero(~bad)
+        neg = rng.choice(cand, size=min(len(cand), neg_per_pos * len(pos)), replace=False)
+        I += [i] * (len(pos) + len(neg)); Tt += pos + list(neg); y += [1] * len(pos) + [0] * len(neg)
+    return np.array(I), np.array(Tt), np.array(y)
+
+MONO = [1, 1, 1, 1, 1, 1] + [0] * (1 + len(STATIC))
+def train(mask, drop_year=None):
+    I, Tt, y = training_rows(mask, drop_year=drop_year)
+    clf = HistGradientBoostingClassifier(max_iter=300, learning_rate=0.05, max_leaf_nodes=31,
+                                         monotonic_cst=MONO, random_state=0)
+    return clf.fit(features(I, Tt), y), int(y.sum())
+
+t0 = time.time()
+model, n_pos = train(~touch_idn)
+print(f"trained on {n_pos:,} flood days from {(~touch_idn).sum():,} basins outside Indonesia in {time.time() - t0:.0f}s")"""),
+md(r"""## 5. Test on Indonesia
+
+Indonesia was never seen in training. For each of its 123 basins, every day from 2002 to 2016 (the years its floods were mapped) is scored, and each mapped flood day is ranked against that basin's other days. A rank of 0.5 is chance; 1.0 means the flood day was the most flood-prone day in the record. Days within three days of a flood are left out because the image date can trail the flood. The confidence interval resamples the 38 flood dates."""),
+code(r"""t_lo, t_hi = np.searchsorted(dates.values, np.datetime64("2002-01-01")), np.searchsorted(dates.values, np.datetime64("2016-12-31"))
+EI, ET, EY = [], [], []
+for i in np.flatnonzero(in_idn):
+    lab = np.zeros(T, int); amb = np.zeros(T, bool)
+    for t in events[i]:
+        amb[max(t - 3, 0):t + 4] = True
+    for t in events[i]:
+        lab[t], amb[t] = 1, False
+    ts = np.array([t for t in range(t_lo, t_hi + 1) if not amb[t]])
+    EI += [i] * len(ts); ET += list(ts); EY += list(lab[ts])
+EI, ET, EY = map(np.array, (EI, ET, EY))
+
+def flood_day_ranks(score):
+    # mid-rank of each flood day's score among the same basin's non-flood days
+    rows = []
+    for i in np.unique(EI[EY == 1]):
+        m = EI == i
+        neg = np.sort(score[m][EY[m] == 0])
+        for t, v in zip(ET[m][EY[m] == 1], score[m][EY[m] == 1]):
+            rows.append((t, (np.searchsorted(neg, v, "left") + np.searchsorted(neg, v, "right")) / 2 / len(neg)))
+    return pd.DataFrame(rows, columns=["t", "rank"])
+
+def report(name, r, boot=1000):
+    by_date = r.groupby("t")["rank"].mean()
+    bs = [by_date.sample(len(by_date), replace=True, random_state=s).mean() for s in range(boot)]
+    return {"method": name, "mean rank": round(r["rank"].mean(), 3),
+            "95% CI": f"{np.quantile(bs, .025):.3f}-{np.quantile(bs, .975):.3f}",
+            "in basin's top 20%": round((r["rank"] >= 0.80).mean(), 3),
+            "top 5%": round((r["rank"] >= 0.95).mean(), 3), "top 1%": round((r["rank"] >= 0.99).mean(), 3)}
+
+X_eval = features(EI, ET)
+ranks = {"model": flood_day_ranks(model.predict_proba(X_eval)[:, 1])}
+for k, col in [("rain over 7 days only", 3), ("rain over 30 days only", 4), ("soil moisture only", 5)]:
+    ranks[k] = flood_day_ranks(X_eval[:, col])
+results = pd.DataFrame([report(k, v) for k, v in ranks.items()]).set_index("method")
+print(f"{EY.sum()} flood days on {len(np.unique(ET[EY == 1]))} dates in {len(np.unique(EI))} Indonesian basins")
+results"""),
+code(r"""# Is the model better than each single signal? Paired bootstrap over the flood dates.
+def paired(a, b, boot=2000):
+    d = a.groupby("t")["rank"].mean() - b.groupby("t")["rank"].mean()
+    bs = [d.sample(len(d), replace=True, random_state=s).mean() for s in range(boot)]
+    return {"diff": round(float(d.mean()), 3), "lo": round(float(np.quantile(bs, .025)), 3), "hi": round(float(np.quantile(bs, .975)), 3)}
+
+PAIRED = {k: paired(ranks["model"], ranks[k]) for k in ranks if k != "model"}
+for k, v in PAIRED.items():
+    verdict = "clearly better" if v["lo"] > 0 else "not clearly better"
+    print(f"model minus {k}: {v['diff']:+.3f} (95% CI {v['lo']:+.3f} to {v['hi']:+.3f}): {verdict}")
+
+# Optional: does the training data's geography or 2022's flood surge matter? Each run is compared with the main model.
+ABLATIONS = []
+if RUN_ABLATIONS:
+    for name, mask, dy in [("trained outside the tropics only", ~touch_idn & ~tropical, None),
+                           ("trained in the tropics only", ~touch_idn & tropical, None),
+                           ("trained without Southeast Asia", ~touch_sea, None),
+                           ("trained without 2022 floods", ~touch_idn, 2022)]:
+        m2, n2 = train(mask, drop_year=dy)
+        r2 = flood_day_ranks(m2.predict_proba(X_eval)[:, 1])
+        row = report(name, r2) | {"flood_days": n2, "vs_main": paired(r2, ranks["model"])}
+        ABLATIONS.append(row)
+        v = row["vs_main"]
+        print(f"{name} ({n2:,} flood days): mean rank {row['mean rank']}, minus main model {v['diff']:+.3f} (95% CI {v['lo']:+.3f} to {v['hi']:+.3f})")"""),
+code(r"""import matplotlib.pyplot as plt
+fig, ax = plt.subplots(figsize=(7, 3.2))
+ax.hist(ranks["model"]["rank"], bins=20, range=(0, 1), color="#2a78d6", edgecolor="white")
+ax.axhline(len(ranks["model"]) / 20, color="#898781", lw=1)
+ax.set_xlabel("Rank of each mapped flood day within its basin's 2002-2016 days (1 = most flood-prone day)")
+ax.set_ylabel("Flood days")
+ax.set_title("Indonesia, never seen in training: flood days rank high", loc="left", fontsize=11)
+ax.text(0.02, len(ranks["model"]) / 20 * 1.05, "what chance would give", color="#52514e", fontsize=8)
+plt.tight_layout(); plt.show()"""),
+md(r"""## 6. Ready for input
+
+`predict(basin, rain_7d_mm, rain_30d_mm, soil_wetness_pct)` scores a scenario for one Indonesian basin. The result is compared with **every day in that basin's 1999–2026 record**, so "higher than 97% of days" means only 3% of real days looked more flood-prone.
+
+Levels, and how often Indonesia's mapped flood days reached them in the test above:"""),
+code(f"""# Indonesian test basins: island, province (Natural Earth admin-1), and a major city where one lies inside.
+BASIN_LABELS = {json.dumps({str(k): v for k, v in LABELS.items()})}
+CITY = {json.dumps({str(k): v for k, v in CITIES.items()})}"""),
+code(r"""IDN = [int(basin_ids[i]) for i in np.flatnonzero(in_idn)]
+IDX = {int(b): i for i, b in enumerate(basin_ids)}
+
+def label(b):
+    isl, prov = BASIN_LABELS.get(str(b), ("Indonesia", ""))
+    city = CITY.get(str(b))
+    return (f"{city} area · " if city else "") + f"{prov}, {isl} · basin {b}"
+
+# every day of each Indonesian basin's record, scored once, so a scenario can be ranked against it
+RECORD = {}
+for b in IDN:
+    i = IDX[b]
+    RECORD[b] = np.sort(model.predict_proba(features(np.full(T, i), np.arange(T)))[:, 1])
+
+LEVELS = [(0.99, "Very high"), (0.95, "High"), (0.80, "Elevated"), (0.0, "Typical")]
+reach = {name: float((ranks["model"]["rank"] >= cut).mean()) for cut, name in LEVELS}
+for cut, name in LEVELS[:-1]:
+    print(f"{name:9s} = top {100 - cut * 100:.0f}% of the basin's days; reached by {reach[name]:.0%} of Indonesia's mapped flood days")
+
+def predict(basin, rain_7d_mm, rain_30d_mm, soil_wetness_pct):
+    # Score a scenario for one Indonesian basin. soil_wetness_pct: 0 = driest 1% of days, 100 = wettest 1%.
+    i = IDX[int(basin)]
+    rain_30d_mm = max(rain_30d_mm, rain_7d_mm)            # 30-day rain includes the last 7 days
+    w = min(max(soil_wetness_pct, 0), 100) / 100
+    soil = S_LO[i] + w * (S_HI[i] - S_LO[i])
+    x = np.r_[rain_7d_mm, rain_30d_mm, soil, rain_7d_mm / Q7[i], rain_30d_mm / Q30[i], w, stat[i]][None, :]
+    p = float(model.predict_proba(x)[0, 1])
+    pct = float(np.searchsorted(RECORD[int(basin)], p, "right") / len(RECORD[int(basin)]))
+    level = next(name for cut, name in LEVELS if pct >= cut)
+    return {"basin": label(basin), "level": level, "higher_than_pct_of_days": round(100 * pct, 1), "model_score": round(p, 4)}
+
+JAKARTA = 5060008510
+print(predict(JAKARTA, rain_7d_mm=60, rain_30d_mm=250, soil_wetness_pct=50))
+print(predict(JAKARTA, rain_7d_mm=250, rain_30d_mm=600, soil_wetness_pct=95))"""),
+code(r"""def plot_history(basin, start="2002-01-01", end="2016-12-31"):
+    # The model replayed over real weather, with the satellite-mapped flood days marked.
+    i = IDX[int(basin)]
+    t = np.arange(np.searchsorted(dates.values, np.datetime64(start)), np.searchsorted(dates.values, np.datetime64(end)))
+    p = model.predict_proba(features(np.full(len(t), i), t))[:, 1]
+    pct = np.searchsorted(RECORD[int(basin)], p, "right") / len(RECORD[int(basin)])
+    fig, ax = plt.subplots(figsize=(10, 2.8))
+    ax.plot(dates[t], 100 * pct, color="#2a78d6", lw=0.6)
+    for e in events[i]:
+        if t[0] <= e <= t[-1]:
+            ax.axvline(dates[e], color="#eb6834", lw=1.5)
+    ax.set_ylim(0, 101); ax.set_ylabel("Higher than % of days")
+    ax.set_title(f"{label(basin)}: model replay (blue) and satellite-mapped floods (orange)", loc="left", fontsize=10)
+    plt.tight_layout(); plt.show()
+
+plot_history(JAKARTA)"""),
+code(r"""import ipywidgets as W
+from IPython.display import display
+
+options = sorted(((label(b), b) for b in IDN), key=lambda o: (CITY.get(str(o[1])) is None, o[0]))
+pick = W.Dropdown(options=options, value=JAKARTA, description="Basin", layout=W.Layout(width="95%"))
+r7 = W.FloatSlider(description="Rain, 7 days (mm)", min=0, max=400, step=5, style={"description_width": "150px"}, layout=W.Layout(width="95%"))
+r30 = W.FloatSlider(description="Rain, 30 days (mm)", min=0, max=1200, step=10, style={"description_width": "150px"}, layout=W.Layout(width="95%"))
+sw = W.FloatSlider(description="Soil wetness (%)", min=0, max=100, step=1, value=50, style={"description_width": "150px"}, layout=W.Layout(width="95%"))
+out = W.Output()
+
+def set_basin(change=None):
+    i = IDX[int(pick.value)]
+    r7.max, r30.max = float(np.ceil(R7[i].max() / 10) * 10), float(np.ceil(R30[i].max() / 10) * 10)
+    r7.value, r30.value = float(np.median(R7[i])), float(np.median(R30[i]))
+    show()
+
+def show(change=None):
+    res = predict(pick.value, r7.value, r30.value, sw.value)
+    out.clear_output()
+    with out:
+        print(f"{res['level']}: these conditions are more flood-prone than {res['higher_than_pct_of_days']}% of days "
+              f"in this basin's 1999-2026 record.")
+        print(f"Indonesia's mapped flood days reached this level {reach[res['level']]:.0%} of the time.")
+
+pick.observe(set_basin, "value")
+for s in (r7, r30, sw):
+    s.observe(show, "value")
+display(W.VBox([pick, r7, r30, sw, out]))
+set_basin()   # draw the first result now (also makes it appear when the notebook runs without a browser)"""),
+md(r"""## 7. Save the trained model
+
+Writes the model and the Indonesian basin data that the companion web page uses. Download them from the file browser on the left if you want to keep them."""),
+code(r"""import joblib
+joblib.dump(model, os.path.join(DATA_DIR, "whatif_model.joblib"))
+q = np.r_[np.linspace(0, 0.9, 91), np.linspace(0.901, 1, 100)]
+meta = {"features": FEATURES, "static": STATIC, "dates": [str(dates[0].date()), str(dates[-1].date())],
+        "results": results.reset_index().to_dict("records"), "reach": reach, "n_train_floods": n_pos,
+        "paired": PAIRED, "ablations": ABLATIONS,
+        "levels": [[c, n] for c, n in LEVELS], "record_quantiles": q.round(3).tolist(), "basins": []}
+for b in IDN:
+    i = IDX[b]
+    full = model.predict_proba(features(np.full(T, i), np.arange(T)))[:, 1]
+    pct = np.searchsorted(RECORD[b], full, "right") / len(RECORD[b])
+    meta["basins"].append({
+        "id": b, "label": label(b), "city": CITY.get(str(b)), "island": BASIN_LABELS[str(b)][0], "province": BASIN_LABELS[str(b)][1],
+        "lat": round(float(lat[i]), 3), "q7": float(Q7[i]), "q30": float(Q30[i]), "s_lo": float(S_LO[i]), "s_hi": float(S_HI[i]),
+        "stat": stat[i].round(4).tolist(), "r7_max": float(R7[i].max()), "r30_max": float(R30[i].max()),
+        "r7_med": float(np.median(R7[i])), "r30_med": float(np.median(R30[i])),
+        "record": np.quantile(RECORD[b], q).tolist(),
+        "history": base64.b64encode(np.round(pct * 200).astype(np.uint8).tobytes()).decode(),
+        "floods": [{"date": str(dates[t].date()), "rain_7d": round(float(R7[i, t]), 1), "rain_30d": round(float(R30[i, t]), 1),
+                    "soil_wetness": round(float(np.clip((S[i, t] - S_LO[i]) / (S_HI[i] - S_LO[i]), 0, 1) * 100), 1)} for t in events[i]],
+    })
+json.dump(meta, open(os.path.join(DATA_DIR, "whatif_meta.json"), "w"))
+print("saved", os.path.join(DATA_DIR, "whatif_model.joblib"), "and whatif_meta.json")"""),
+]
+
+nb = nbf.v4.new_notebook(cells=cells, metadata={
+    "kernelspec": {"name": "python3", "display_name": "Python 3"}, "language_info": {"name": "python"},
+    "colab": {"provenance": [], "name": "indonesia_flood_whatif.ipynb"}})
+out = Path("notebooks/indonesia_flood_whatif.ipynb")
+out.parent.mkdir(exist_ok=True)
+nbf.write(nb, out)
+print("wrote", out, f"({len(cells)} cells)")

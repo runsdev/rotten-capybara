@@ -1,0 +1,420 @@
+<title>Indonesia Blind Spot Atlas</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<!--LEAFLET_CSS-->
+<style>
+/* Layout: one editorial column (max 74rem): thesis + hero figure, a wide map band with a detail rail, then evidence tables and method notes. */
+:root {
+  --bg: #f6f7f4; --surface: #ffffff; --ink: #101417; --ink-2: #4a5257; --muted: #737b80; --line: #dde1dc;
+  --sea: #eceeea; --land: #d3d7cf; --edge: #f6f7f4;
+  --accent: #eb6834; --bar: #2a78d6;
+  --r0: #cde2fb; --r1: #86b6ef; --r2: #3987e5; --r3: #1c5cab; --r4: #0d366b;
+  --font: "Archivo", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1112; --surface: #161a1c; --ink: #eef0ee; --ink-2: #b7bec1; --muted: #8b9397; --line: #2a3033;
+    --sea: #121617; --land: #2b3032; --edge: #121617;
+    --accent: #d95926; --bar: #3987e5;
+    --r0: #104281; --r1: #1c5cab; --r2: #3987e5; --r3: #86b6ef; --r4: #cde2fb;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1112; --surface: #161a1c; --ink: #eef0ee; --ink-2: #b7bec1; --muted: #8b9397; --line: #2a3033;
+  --sea: #121617; --land: #2b3032; --edge: #121617;
+  --accent: #d95926; --bar: #3987e5;
+  --r0: #104281; --r1: #1c5cab; --r2: #3987e5; --r3: #86b6ef; --r4: #cde2fb;
+  color-scheme: dark;
+}
+body { background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 16px; line-height: 1.55; }
+.wrap { max-width: 74rem; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+section { padding-block: 2.75rem 0.5rem; }
+h1, h2, h3 { font-family: var(--font); text-wrap: balance; margin: 0; }
+h1 { font-size: clamp(2rem, 4.6vw, 3.4rem); line-height: 1.05; font-weight: 750; font-stretch: 82%; letter-spacing: -0.01em; max-width: 22ch; }
+h2 { font-size: clamp(1.4rem, 2.6vw, 1.9rem); line-height: 1.15; font-weight: 700; font-stretch: 88%; }
+h3 { font-size: 1.05rem; font-weight: 700; }
+p { margin: 0; max-width: 65ch; }
+.stack { display: grid; gap: 1rem; }
+.eyebrow { font-family: var(--mono); font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.lead { font-size: 1.12rem; color: var(--ink-2); }
+.muted { color: var(--muted); }
+.mono { font-family: var(--mono); font-size: 0.85em; }
+a { color: inherit; text-underline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* header + figures */
+header.wrap { padding-block: 3rem 0; display: grid; gap: 1.25rem; }
+.hero { display: grid; grid-template-columns: auto 1fr; gap: 0.5rem 1.5rem; align-items: end; padding-block: 1.25rem 0.25rem; border-top: 1px solid var(--line); }
+.hero-figure { font-size: clamp(4.5rem, 14vw, 9rem); line-height: 0.85; font-weight: 800; font-stretch: 70%; letter-spacing: -0.02em; }
+.hero-figure span { font-size: 0.55em; }
+.hero p { font-size: 1.15rem; max-width: 40ch; padding-bottom: 0.4rem; }
+.tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.tile { padding: 1rem 1.25rem 1.1rem 0; display: grid; gap: 0.2rem; align-content: start; min-width: 0; }
+.tile + .tile { padding-left: 1.25rem; border-left: 1px solid var(--line); }
+.tile .label { font-size: 0.9rem; color: var(--ink-2); }
+.tile .value { font-size: 2.2rem; font-weight: 700; font-stretch: 85%; line-height: 1.1; }
+.tile .sub { font-size: 0.85rem; color: var(--muted); }
+@media (max-width: 720px) {
+  .hero { grid-template-columns: 1fr; }
+  .tiles { grid-template-columns: 1fr; }
+  .tile, .tile + .tile { padding: 0.9rem 0; border-left: 0; }
+  .tile + .tile { border-top: 1px solid var(--line); }
+}
+
+/* map band */
+.controls { display: flex; flex-wrap: wrap; gap: 0.75rem 1.5rem; align-items: center; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 3px; background: var(--surface); flex-wrap: wrap; }
+.seg input { position: absolute; opacity: 0; pointer-events: none; }
+.seg label { padding: 0.35rem 0.85rem; border-radius: 999px; cursor: pointer; font-size: 0.92rem; color: var(--ink-2); }
+.seg input:checked + label { background: var(--ink); color: var(--bg); }
+.seg input:focus-visible + label { outline: 2px solid var(--accent); outline-offset: 1px; }
+.check { display: inline-flex; gap: 0.5rem; align-items: center; font-size: 0.92rem; color: var(--ink-2); cursor: pointer; }
+.check input { accent-color: var(--accent); width: 1rem; height: 1rem; }
+.legend { display: flex; flex-wrap: wrap; gap: 0.4rem 1.1rem; align-items: center; font-size: 0.85rem; color: var(--ink-2); }
+.legend .title { color: var(--muted); width: 100%; font-size: 0.8rem; }
+.key { display: inline-flex; gap: 0.4rem; align-items: center; }
+.sw { width: 1.6rem; height: 0.8rem; border-radius: 2px; display: inline-block; }
+.sw-line { width: 1.6rem; height: 0; border-top: 2px solid var(--accent); display: inline-block; }
+.mapgrid { display: grid; grid-template-columns: minmax(0, 1fr) 20.5rem; gap: 1.25rem; align-items: start; }
+#map { height: clamp(340px, 54vh, 540px); border-radius: 6px; background: var(--sea); border: 1px solid var(--line); }
+@media (max-width: 600px) { #map { height: 340px; } }
+.id { font-family: var(--mono); font-size: 0.8rem; color: var(--muted); white-space: nowrap; }
+.leaflet-container { font-family: var(--font); background: var(--sea); }
+.leaflet-control-attribution { font-size: 0.7rem; background: var(--surface) !important; color: var(--muted); }
+.leaflet-control-attribution a { color: var(--ink-2); }
+.leaflet-bar a { background: var(--surface); color: var(--ink); border-color: var(--line); }
+.leaflet-tooltip.tip { background: var(--surface); color: var(--ink); border: 1px solid var(--line); box-shadow: 0 2px 10px rgba(0,0,0,0.12); border-radius: 4px; padding: 0.4rem 0.55rem; font-size: 0.82rem; line-height: 1.35; }
+.leaflet-tooltip.tip::before { display: none; }
+.tip strong { display: block; font-size: 0.95rem; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 1rem 1.1rem 1.1rem; display: grid; gap: 0.85rem; min-width: 0; }
+.panel h3 { font-size: 1.1rem; }
+.place { color: var(--ink-2); font-size: 0.92rem; margin-top: 0.1rem; }
+.pill { display: inline-flex; align-items: center; gap: 0.45rem; font-size: 0.85rem; padding: 0.2rem 0.6rem 0.2rem 0.3rem; border-radius: 999px; border: 1px solid var(--line); justify-self: start; }
+.pill .sw { width: 0.9rem; height: 0.9rem; border-radius: 50%; }
+dl.facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.3rem 0.9rem; margin: 0; font-size: 0.9rem; }
+dl.facts dt { color: var(--muted); }
+dl.facts dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.panel h4 { margin: 0; font-size: 0.8rem; font-family: var(--mono); font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.panel ul { margin: 0; padding-left: 1.1rem; display: grid; gap: 0.3rem; font-size: 0.9rem; }
+.panel .note { font-size: 0.88rem; color: var(--ink-2); }
+@media (max-width: 900px) { .mapgrid { grid-template-columns: 1fr; } }
+
+/* bars */
+.bars { display: grid; gap: 0.35rem; }
+.bar-row, .bar-axis { display: grid; grid-template-columns: 13rem minmax(0, 1fr) 3.5rem; gap: 0.75rem; align-items: center; }
+.bar-row { cursor: default; border-radius: 4px; }
+.bar-row:hover, .bar-row:focus-visible { background: color-mix(in srgb, var(--line) 45%, transparent); }
+.bar-name { font-size: 0.92rem; overflow-wrap: anywhere; }
+.bar-track { position: relative; height: 1.25rem; background: linear-gradient(to right, var(--line) 1px, transparent 1px) 0 0 / 25% 100%; }
+.db-line { position: absolute; top: calc(50% - 1px); height: 2px; background: var(--bar); opacity: 0.45; }
+.dot { position: absolute; top: 50%; width: 0.8rem; height: 0.8rem; border-radius: 50%; background: var(--bar); transform: translate(-50%, -50%); box-shadow: 0 0 0 2px var(--bg); }
+.dot.ring { background: var(--bg); border: 2px solid var(--bar); }
+.dot.idn { background: var(--accent); width: 0.95rem; height: 0.95rem; }
+.legend .dot { position: static; display: inline-block; transform: none; box-shadow: none; }
+.bar-row.idn .bar-name { font-weight: 700; }
+.bar-val { font-size: 0.85rem; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.bar-axis { font-size: 0.75rem; color: var(--muted); }
+.ticks { position: relative; height: 1rem; }
+.ticks span { position: absolute; transform: translateX(-50%); font-variant-numeric: tabular-nums; }
+.ticks span:first-child { transform: none; }
+.ticks span:last-child { transform: translateX(-100%); }
+.readout { min-height: 1.5em; font-size: 0.92rem; color: var(--ink-2); }
+@media (max-width: 600px) { .bar-row, .bar-axis { grid-template-columns: 7.5rem minmax(0, 1fr) 3rem; gap: 0.5rem; } }
+
+/* tables */
+.tbl { overflow-x: auto; border-top: 1px solid var(--line); }
+table { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
+th, td { text-align: left; padding: 0.55rem 0.75rem 0.55rem 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 600; color: var(--ink-2); font-size: 0.82rem; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+button.show { font: inherit; font-size: 0.82rem; padding: 0.15rem 0.6rem; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
+button.show:hover { border-color: var(--ink-2); }
+details { font-size: 0.92rem; }
+summary { cursor: pointer; color: var(--ink-2); }
+ol.steps { margin: 0; padding-left: 1.3rem; display: grid; gap: 0.6rem; max-width: 70ch; }
+ul.limits { margin: 0; padding-left: 1.2rem; display: grid; gap: 0.45rem; max-width: 70ch; }
+footer.wrap { padding-block: 2.5rem 3rem; color: var(--muted); font-size: 0.85rem; }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; } }
+</style>
+
+<header class="wrap">
+  <div class="eyebrow">Indonesia · river basins · open flood data</div>
+  <h1>Indonesia's rivers are missing from the open data that flood AI learns from</h1>
+  <p class="lead" id="lead"></p>
+  <div class="hero">
+    <div class="hero-figure" id="hero-figure"></div>
+    <p id="hero-caption"></p>
+  </div>
+  <div class="tiles">
+    <div class="tile"><div class="label">People living in those basins</div><div class="value" id="t-pop"></div><div class="sub" id="t-pop-sub"></div></div>
+    <div class="tile"><div class="label">Indonesian basins in the open gauge data</div><div class="value">0</div><div class="sub" id="t-zero-sub"></div></div>
+    <div class="tile"><div class="label">Land outside satellite flood records</div><div class="value" id="t-sat"></div><div class="sub" id="t-sat-sub"></div></div>
+  </div>
+</header>
+
+<section class="wrap stack" aria-labelledby="h-map">
+  <h2 id="h-map">Every basin, compared with the open data</h2>
+  <p>Each of the <span id="n-units"></span> basins is coloured by its distance to the most similar basin in the reference data, measured on rainfall, temperature, evaporation, wetness, slope and size. 1× is the normal spacing between neighbouring reference basins. Click a basin to see why it stands out.</p>
+  <div class="controls">
+    <div class="seg" role="radiogroup" aria-label="Compare with">
+      <input type="radio" name="mode" id="mode-gauge" value="gauge" checked><label for="mode-gauge">Gauge datasets</label>
+      <input type="radio" name="mode" id="mode-sat" value="sat"><label for="mode-sat">Satellite flood records</label>
+    </div>
+    <label class="check"><input type="checkbox" id="show-floods"> Outline river systems with large floods mapped by MODIS, 2002–2016</label>
+  </div>
+  <div class="legend" id="legend" aria-label="Map legend"></div>
+  <div class="mapgrid">
+    <div id="map" role="img" aria-label="Map of Indonesian river basins coloured by distance to the most similar reference basin. The tables below give the same information."></div>
+    <aside class="panel" id="panel" aria-live="polite"></aside>
+  </div>
+</section>
+
+<section class="wrap stack" aria-labelledby="h-cal">
+  <h2 id="h-cal">How unusual is that?</h2>
+  <p id="cal-text"></p>
+  <div class="legend"><span class="key"><span class="dot ring"></span>Own gauges in the reference data</span><span class="key"><span class="dot"></span>Own gauges removed</span><span class="key"><span class="dot idn"></span>Indonesia, which has no gauges in the data</span></div>
+  <div class="bars" id="bars"></div>
+  <div class="readout" id="bar-readout" aria-live="polite"></div>
+  <details><summary>Table view</summary><div class="tbl"><table id="cal-table"><thead><tr><th>Country</th><th class="num">Basins</th><th class="num">Gauges in reference data</th><th class="num">Land outside, gauges in</th><th class="num">Land outside, gauges removed</th></tr></thead><tbody></tbody></table></div></details>
+</section>
+
+<section class="wrap stack" aria-labelledby="h-diff">
+  <h2 id="h-diff">What makes Indonesian basins different</h2>
+  <p>Indonesian basins are hotter and far wetter than almost all reference basins. Their slope and size are ordinary, so climate drives the gap.</p>
+  <div class="tbl"><table id="diff-table"><thead><tr><th>Attribute</th><th class="num">Indonesia (median)</th><th class="num">Reference basins (median)</th><th class="num">Reference basins below Indonesia's median</th></tr></thead><tbody></tbody></table></div>
+</section>
+
+<section class="wrap stack" aria-labelledby="h-isl">
+  <h2 id="h-isl">By island</h2>
+  <p>Kalimantan and Maluku are almost entirely outside the gauge data, yet close to satellite flood records from other countries. Papua is far from both.</p>
+  <div class="tbl"><table id="isl-table"><thead><tr><th>Island group</th><th class="num">Basins</th><th class="num">People</th><th class="num">People outside gauge data</th><th class="num">People outside satellite records</th></tr></thead><tbody></tbody></table></div>
+</section>
+
+<section class="wrap stack" aria-labelledby="h-top">
+  <h2 id="h-top">Most-populated basins outside the gauge data</h2>
+  <div class="tbl"><table id="top-table"><thead><tr><th>Basin</th><th>Where</th><th class="num">People</th><th class="num">Distance</th><th>Most similar reference basin</th><th></th></tr></thead><tbody></tbody></table></div>
+</section>
+
+<section class="wrap stack" aria-labelledby="h-method">
+  <h2 id="h-method">How it was measured</h2>
+  <ol class="steps" id="steps"></ol>
+  <h3>What this does not show</h3>
+  <ul class="limits">
+    <li>It measures how unlike the reference data a basin is, not how well a particular model performs there. Low similarity means a model has less to learn from; it does not prove the model fails.</li>
+    <li>The reference set leaves out other open collections such as CAMELS-IND (India), EStreams (Europe) and the Caravan community extensions. None of them covers Indonesia.</li>
+    <li>Attributes are long-term averages. Dams, irrigation and land-use change are not included.</li>
+    <li>The flood outlines come from MODIS imagery, which misses floods under cloud and small floods. Jakarta's February 2007 and January 2013 floods are not in the record. A basin with no outline may still flood.</li>
+  </ul>
+  <h3>Open data used</h3>
+  <div class="tbl"><table><thead><tr><th>Dataset</th><th>Used for</th><th>Licence</th></tr></thead><tbody>
+    <tr><td>Caravan v1.6 (Kratzert et al.)</td><td>Reference gauged basins</td><td>CC BY 4.0; the LamaH part is CC BY-SA 4.0 and the CAMELS-GB part is OGL v3</td></tr>
+    <tr><td>GRDC-Caravan v0.6</td><td>Reference gauged basins</td><td>CC BY 4.0, with per-country terms listed in the dataset</td></tr>
+    <tr><td>HydroATLAS BasinATLAS v1.0 (Linke et al. 2019)</td><td>Indonesian basins and their attributes</td><td>CC BY 4.0</td></tr>
+    <tr><td>DELUGE</td><td>Satellite flood records</td><td>CC BY 4.0</td></tr>
+    <tr><td>WorldPop 2020, 1 km, UN-adjusted</td><td>Population</td><td>CC BY 4.0</td></tr>
+    <tr><td>Natural Earth</td><td>Borders and provinces</td><td>Public domain</td></tr>
+    <tr><td>Leaflet 1.9.4</td><td>Map display</td><td>BSD 2-Clause</td></tr>
+  </tbody></table></div>
+</section>
+
+<footer class="wrap">Built only from openly licensed data. Province names follow Natural Earth, which predates Indonesia's 2012 and 2022 province changes. Companion page: <a href="https://claude.ai/artifact/MHF9zPQXWVEpAJ4LJs2iMm">Indonesia Flood What-If</a>, a model you can feed rain and soil conditions for any of 123 Indonesian river basins.</footer>
+
+<!--DATA-->
+<!--LEAFLET_JS-->
+<script>
+(function () {
+  const J = id => JSON.parse(document.getElementById(id).textContent);
+  const S = J("d-summary"), B = J("d-basins"), FL = J("d-floods"), NB = J("d-neighbours");
+  const $ = id => document.getElementById(id);
+  const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+  const nf = new Intl.NumberFormat("en");
+  const pct = v => Math.round(v) + "%";
+  const people = v => v >= 1e6 ? (v / 1e6).toFixed(v >= 1e7 ? 0 : 1) + " million" : nf.format(Math.round(v));
+  const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+  const O = S.outside, methods = ["out_knn", "out_iso", "out_lof"];
+  const range = k => [Math.min(...methods.map(m => O[m][k])), Math.max(...methods.map(m => O[m][k]))].map(Math.round);
+  const [aLo, aHi] = range("area"), [pLo, pHi] = range("pop");
+  const nRef = S.reference.gauge_basins;
+
+  // ---------- header ----------
+  const cal = S.calibration.slice(), idnArea = O.out_knn.area;
+  const us = cal.find(c => c.country === "United States of America"), br = cal.find(c => c.country === "Brazil");
+  const label = c => c.country === "United States of America" ? "the United States" : c.country;
+  const listJoin = a => a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1];
+  $("lead").textContent = "Global flood-forecasting models learn from river gauges that are shared openly. Two open collections, Caravan v1.6 and GRDC-Caravan, hold " + nf.format(nRef) + " gauged basins. None is in Indonesia, and about " + Math.round(S.reference.tropical_share_gauges) + "% are in the tropics. This atlas measures how far each of Indonesia's " + nf.format(S.indonesia.units) + " river basins sits from the most similar basin in that data.";
+  $("hero-figure").append(String(Math.round(O.out_knn.area)), el("span", "%"));
+  $("hero-caption").textContent = "of Indonesia's land drains through basins outside the range covered by the open gauge data. Three detection methods give " + aLo + "% to " + aHi + "%. The same test puts " + pct(us.area_in) + " of the United States and " + pct(br.area_in) + " of Brazil outside, with their own gauges in the data.";
+  $("t-pop").textContent = Math.round(S.pop_outside_knn_millions) + " million";
+  $("t-pop-sub").textContent = pLo + "–" + pHi + "% of Indonesia's population, depending on method (WorldPop 2020)";
+  $("t-zero-sub").textContent = "out of " + nf.format(nRef) + " gauged basins";
+  $("t-sat").textContent = pct(O.out_sat.area);
+  $("t-sat-sub").textContent = "same test and cut-off, against floods mapped by satellite in other countries (DELUGE). Gauges: " + pct(O.out_knn.area);
+  $("n-units").textContent = nf.format(S.indonesia.units);
+
+  // ---------- scale ----------
+  const THR = { gauge: S.reference.knn_threshold, sat: S.sat_threshold };
+  const CLASSES = ["Represented", "Slightly outside", "Outside", "Far outside", "Very far outside"];
+  const BOUNDS = ["up to 1×", "1–1.5×", "1.5–2×", "2–3×", "over 3×"];
+  const bin = r => r <= 1 ? 0 : r <= 1.5 ? 1 : r <= 2 ? 2 : r <= 3 ? 3 : 4;
+  let mode = "gauge";
+  const ratio = (p, m = mode) => (m === "gauge" ? p.d : p.ds) / THR[m];
+
+  const legend = $("legend");
+  legend.append(el("span", "Distance to the most similar reference basin, as a multiple of normal spacing", "title"));
+  CLASSES.forEach((c, i) => { const k = el("span", null, "key"); const sw = el("span", null, "sw"); sw.style.background = "var(--r" + i + ")"; k.append(sw, el("span", BOUNDS[i] + (i === 0 ? " · represented" : ""))); legend.append(k); });
+  const fk = el("span", null, "key"); fk.append(el("span", null, "sw-line"), el("span", "Large floods mapped by MODIS")); fk.id = "flood-key"; fk.hidden = true; legend.append(fk);
+
+  // ---------- map ----------
+  let T = {};
+  const readTokens = () => { T = { ramp: [0, 1, 2, 3, 4].map(i => css("--r" + i)), edge: css("--edge"), ink: css("--ink"), accent: css("--accent"), land: css("--land") }; };
+  readTokens();
+  const map = L.map("map", { preferCanvas: true, zoomSnap: 0.25, minZoom: 3, maxZoom: 11 });
+  map.attributionControl.setPrefix(false).addAttribution("Basins: HydroATLAS · People: WorldPop · Borders: Natural Earth");
+  const neigh = L.geoJSON(NB, { interactive: false, style: () => ({ fillColor: T.land, fillOpacity: 1, color: T.land, weight: 0.5 }) }).addTo(map);
+  let selected = null;
+  const styleFor = f => {
+    const isSel = selected && selected.feature === f;
+    return { fillColor: T.ramp[bin(ratio(f.properties))], fillOpacity: 1, color: isSel ? T.ink : T.edge, weight: isSel ? 2.2 : 0.35 };
+  };
+  const byId = new Map();
+  const tipFor = layer => {
+    const p = layer.feature.properties, d = document.createElement("div");
+    d.append(el("strong", CLASSES[bin(ratio(p))]), el("span", p.isl + " · " + p.prov), el("br"), el("span", people(p.pop) + " people"));
+    return d;
+  };
+  const basins = L.geoJSON(B, {
+    style: styleFor,
+    onEachFeature: (f, layer) => {
+      byId.set(f.properties.id, layer);
+      layer.bindTooltip(tipFor, { sticky: true, direction: "top", offset: [0, -8], className: "tip", opacity: 1 });
+      layer.on("mouseover", () => { if (layer !== selected) layer.setStyle({ color: T.ink, weight: 1.2 }); });
+      layer.on("mouseout", () => layer.setStyle(styleFor(f)));
+      layer.on("click", () => select(layer));
+    }
+  }).addTo(map);
+  const floods = L.geoJSON(FL, { interactive: false, style: () => ({ color: T.accent, weight: 1.6, opacity: 1, fill: false }) });
+  map.fitBounds([[-11.2, 94.8], [6.3, 141.2]]);
+
+  const restyle = () => { readTokens(); basins.setStyle(styleFor); neigh.setStyle(() => ({ fillColor: T.land, color: T.land })); floods.setStyle(() => ({ color: T.accent })); if (selected) selected.bringToFront(); };
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", restyle);
+  new MutationObserver(restyle).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+
+  document.querySelectorAll("input[name=mode]").forEach(r => r.addEventListener("change", () => { mode = r.value; basins.setStyle(styleFor); if (selected) { selected.bringToFront(); fillPanel(selected.feature.properties); } }));
+  $("show-floods").addEventListener("change", e => { if (e.target.checked) floods.addTo(map); else floods.remove(); $("flood-key").hidden = !e.target.checked; });
+
+  // ---------- panel ----------
+  const FEAT = {
+    pre_mm_syr: ["annual rainfall", v => nf.format(v) + " mm a year"],
+    ari_ix_sav: ["wetness (aridity index)", v => (v / 100).toFixed(2)],
+    tmp_dc_syr: ["air temperature", v => (v / 10).toFixed(1) + " °C"],
+    cmi_ix_syr: ["climate moisture index", v => (v / 100).toFixed(2)],
+    snw_pc_syr: ["snow cover", v => v + "%"],
+    pet_mm_syr: ["potential evaporation", v => nf.format(v) + " mm a year"],
+    slp_dg_sav: ["terrain slope", v => (v / 10).toFixed(1) + "°"],
+    area: ["basin size (including upstream)", v => nf.format(v) + " km²"]
+  };
+  const swatch = i => { const s = el("span", null, "sw"); s.style.background = "var(--r" + i + ")"; return s; };
+  function fillPanel(p) {
+    const P = $("panel"); P.replaceChildren();
+    const head = el("div"); head.append(el("h3", "Basin " + p.id), el("div", p.isl + " · " + p.prov, "place"));
+    const r = ratio(p), b = bin(r);
+    const pill = el("span", null, "pill"); pill.append(swatch(b), el("span", CLASSES[b] + " · " + r.toFixed(1) + "× normal spacing"));
+    const other = mode === "gauge" ? "sat" : "gauge", ro = ratio(p, other);
+    const dl = el("dl", null, "facts");
+    const fact = (k, v) => dl.append(el("dt", k), el("dd", v));
+    fact("People (2020)", people(p.pop));
+    fact("Area of this unit", nf.format(p.a) + " km²");
+    const an = el("dd"); an.append(el("span", p.ac), el("br"), el("span", p.an, "id"));
+    dl.append(el("dt", "Most similar gauged basin"), an);
+    fact(other === "sat" ? "Against satellite flood records" : "Against gauge datasets", CLASSES[bin(ro)] + " · " + ro.toFixed(1) + "×");
+    fact("Methods flagging it outside", p.o.reduce((a, x) => a + x, 0) + " of 3");
+    const why = el("ul");
+    p.why.forEach((k, i) => {
+      const v = k === "area" ? p.ua : p.f[k], w = p.wp[i];
+      const rel = w >= 100 ? "higher than every reference basin" : w <= 0 ? "lower than every reference basin"
+        : w >= 50 ? "higher than " + Math.floor(w) + "% of reference basins" : "lower than " + Math.floor(100 - w) + "% of reference basins";
+      why.append(el("li", FEAT[k][0][0].toUpperCase() + FEAT[k][0].slice(1) + " " + FEAT[k][1](v) + ", " + rel));
+    });
+    const fl = p.ev > 0 ? "Its larger river system had " + p.ev + " large flood" + (p.ev > 1 ? "s" : "") + " mapped by MODIS: " + p.dt.split(", ").join(", ") + "."
+                        : "No large flood in the MODIS record for its river system. That does not mean it never floods.";
+    P.append(head, pill, dl, el("h4", "What sets it apart"), why, el("h4", "Mapped floods, 2002–2016"), el("p", fl, "note"));
+  }
+  function select(layer) {
+    const prev = selected; selected = layer;
+    if (prev) prev.setStyle(styleFor(prev.feature));
+    layer.setStyle(styleFor(layer.feature)); layer.bringToFront();
+    fillPanel(layer.feature.properties);
+  }
+  const first = byId.get(S.top_pop_outside[0].HYBAS_ID);
+  if (first) select(first);
+
+  // ---------- calibration: same test on other countries, own gauges in vs removed ----------
+  const near = cal.filter(c => Math.abs(c.area_removed - idnArea) <= 6).map(label);
+  $("cal-text").textContent = "To give the score a scale, the same test was run on the river basins of " + cal.length + " well-gauged countries, first with their own gauges in the reference data and then with them removed. With its gauges in, the United States has " + pct(us.area_in) + " of its land outside; with them removed, " + pct(us.area_removed) + ". Indonesia, with no gauges in the data, is at " + pct(idnArea) + (near.length ? ", in the range of " + listJoin(near) + " without theirs." : ".");
+  const IDN = { country: "Indonesia", units: S.indonesia.units, gauges: 0, area_in: idnArea, area_removed: idnArea, idn: true };
+  const rows = cal.concat([IDN]).sort((a, b) => b.area_removed - a.area_removed);
+  const bars = $("bars"), readout = $("bar-readout");
+  const name = c => c.country === "United States of America" ? "United States" : c.country;
+  const say = c => { readout.textContent = c.idn ? "Indonesia: " + pct(c.area_in) + " of its land outside. It has no gauges in the data." : name(c) + ": " + pct(c.area_in) + " of its land outside with its own " + nf.format(c.gauges) + " gauges in the data, " + pct(c.area_removed) + " with them removed."; };
+  rows.forEach(c => {
+    const row = el("div", null, "bar-row" + (c.idn ? " idn" : ""));
+    row.tabIndex = 0;
+    row.setAttribute("aria-label", c.idn ? "Indonesia, " + pct(c.area_in) + " of land outside" : name(c) + ", " + pct(c.area_in) + " with own gauges, " + pct(c.area_removed) + " without");
+    const track = el("div", null, "bar-track");
+    if (c.idn) { const d = el("span", null, "dot idn"); d.style.left = c.area_in + "%"; track.append(d); }
+    else {
+      const line = el("span", null, "db-line"); line.style.left = c.area_in + "%"; line.style.width = (c.area_removed - c.area_in) + "%";
+      const a = el("span", null, "dot ring"), b = el("span", null, "dot"); a.style.left = c.area_in + "%"; b.style.left = c.area_removed + "%";
+      track.append(line, a, b);
+    }
+    row.append(el("div", name(c), "bar-name"), track, el("div", c.idn ? pct(c.area_in) : "", "bar-val"));
+    row.addEventListener("pointerenter", () => say(c)); row.addEventListener("focus", () => say(c));
+    bars.append(row);
+  });
+  const axis = el("div", null, "bar-axis"), ticks = el("div", null, "ticks");
+  [0, 25, 50, 75, 100].forEach(t => { const s = el("span", t + "%"); s.style.left = t + "%"; ticks.append(s); });
+  axis.append(el("div", "share of land outside coverage"), ticks, el("div")); bars.append(axis);
+  say(IDN);
+  const ct = $("cal-table").tBodies[0];
+  rows.forEach(c => { const tr = el("tr"); tr.append(el("td", name(c)), el("td", nf.format(c.units), "num"), el("td", nf.format(c.gauges), "num"), el("td", pct(c.area_in), "num"), el("td", c.idn ? "–" : pct(c.area_removed), "num")); ct.append(tr); });
+
+  // ---------- comparison table ----------
+  const dt = $("diff-table").tBodies[0];
+  ["pre_mm_syr", "tmp_dc_syr", "pet_mm_syr", "ari_ix_sav", "cmi_ix_syr", "slp_dg_sav", "area"].forEach(k => {
+    const c = S.compare[k], tr = el("tr");
+    tr.append(el("td", FEAT[k][0][0].toUpperCase() + FEAT[k][0].slice(1)), el("td", FEAT[k][1](Math.round(c.idn_median)), "num"), el("td", FEAT[k][1](Math.round(c.ref_median)), "num"), el("td", pct(c.pct_ref_below), "num"));
+    dt.append(tr);
+  });
+
+  // ---------- island table ----------
+  const it = $("isl-table").tBodies[0];
+  Object.entries(S.by_island).sort((a, b) => b[1].pop_m - a[1].pop_m).forEach(([k, v]) => {
+    const tr = el("tr"); tr.append(el("td", k), el("td", nf.format(v.units), "num"), el("td", v.pop_m + " million", "num"), el("td", pct(v.pct_pop_outside), "num"), el("td", pct(v.pct_pop_outside_sat), "num")); it.append(tr);
+  });
+
+  // ---------- top basins ----------
+  const tt = $("top-table").tBodies[0];
+  S.top_pop_outside.forEach(r => {
+    const tr = el("tr"), btn = el("button", "Show on map", "show");
+    btn.type = "button";
+    btn.addEventListener("click", () => { const l = byId.get(r.HYBAS_ID); if (!l) return; select(l); map.flyToBounds(l.getBounds(), { maxZoom: 9, duration: 0.8 }); $("map").scrollIntoView({ behavior: "smooth", block: "center" }); });
+    tr.append(el("td", String(r.HYBAS_ID), "mono"), el("td", r.island + " · " + r.province), el("td", people(r.pop), "num"), el("td", r.ratio.toFixed(1) + "×", "num"), el("td", r.analog_country), el("td", null)); tr.lastChild.append(btn); tt.append(tr);
+  });
+
+  // ---------- method ----------
+  const steps = [
+    "Reference data: " + nf.format(nRef) + " gauged basins, from Caravan v1.6 (16,299) and the GRDC-Caravan basins that do not duplicate a Caravan basin. A second reference uses " + nf.format(S.reference.sat_basins) + " river basins with satellite-mapped floods outside Indonesia (DELUGE).",
+    "Indonesian basins: all " + nf.format(S.indonesia.units) + " HydroBASINS level-9 units whose interior lies in Indonesia, " + nf.format(Math.round(S.indonesia.area_km2 / 1000)) + " thousand km² in total, from HydroATLAS BasinATLAS v1.0.",
+    "Attributes: seven HydroATLAS climate and terrain averages (rainfall, temperature, potential evaporation, aridity index, climate moisture index, snow cover, slope) and basin size, standardised on the reference data. Elevation and forest cover were left out because their basin-level values disagreed with the reference datasets' method on 123 basins found in both.",
+    "Detection: the distance to the nearest reference basin, flagged as outside when it exceeds the 95th percentile of spacing within the reference data. Isolation Forest and Local Outlier Factor models, fitted on the reference data with the same 5% cut-off, give the range quoted at the top. The satellite layer uses the same distance and cut-off.",
+    "Calibration: each of " + cal.length + " well-gauged countries was scored on its own level-9 basins, once against the full reference data and once with that country's gauges removed.",
+    "People: WorldPop 2020 1 km population summed per basin. The basins hold " + (S.indonesia.pop / 1e6).toFixed(1) + " million of the " + (S.indonesia.pop_raster_total / 1e6).toFixed(1) + " million people on the national grid."
+  ];
+  steps.forEach(s => $("steps").append(el("li", s)));
+})();
+</script>

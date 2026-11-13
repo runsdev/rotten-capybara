@@ -1,0 +1,390 @@
+<title>Indonesia Flood What-If</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: tool first (picker + controls + result in a two-column band), replay chart full width, then evidence and method in one reading column. */
+:root {
+  --bg: #f6f7f4; --surface: #ffffff; --ink: #101417; --ink-2: #4a5257; --muted: #737b80; --line: #dde1dc;
+  --land: #e2e5df; --basin: #9ec5f4; --basin-hover: #5598e7; --accent: #eb6834; --series: #2a78d6;
+  --typical: #c3c2b7; --elevated: #fab219; --high: #ec835a; --vhigh: #d03b3b;
+  --font: "Archivo", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1112; --surface: #161a1c; --ink: #eef0ee; --ink-2: #b7bec1; --muted: #8b9397; --line: #2a3033;
+    --land: #23282a; --basin: #1c5cab; --basin-hover: #3987e5; --accent: #d95926; --series: #3987e5;
+    --typical: #6b6f70; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1112; --surface: #161a1c; --ink: #eef0ee; --ink-2: #b7bec1; --muted: #8b9397; --line: #2a3033;
+  --land: #23282a; --basin: #1c5cab; --basin-hover: #3987e5; --accent: #d95926; --series: #3987e5;
+  --typical: #6b6f70; color-scheme: dark;
+}
+body { background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 16px; line-height: 1.55; }
+.wrap { max-width: 74rem; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+section { padding-block: 2.5rem 0.5rem; }
+h1, h2, h3 { margin: 0; text-wrap: balance; }
+h1 { font-size: clamp(2rem, 4.6vw, 3.4rem); line-height: 1.05; font-weight: 750; font-stretch: 82%; }
+h2 { font-size: clamp(1.4rem, 2.6vw, 1.9rem); line-height: 1.15; font-weight: 700; font-stretch: 88%; }
+h3 { font-size: 1.05rem; font-weight: 700; }
+p { margin: 0; max-width: 65ch; }
+.stack { display: grid; gap: 1rem; }
+.eyebrow { font-family: var(--mono); font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.lead { font-size: 1.12rem; color: var(--ink-2); }
+.muted { color: var(--muted); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+header.wrap { padding-block: 3rem 0; display: grid; gap: 1rem; }
+
+.tool { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+@media (max-width: 860px) { .tool { grid-template-columns: 1fr; } }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 1rem 1.1rem; display: grid; gap: 0.9rem; min-width: 0; }
+label.field { display: grid; gap: 0.35rem; font-size: 0.92rem; color: var(--ink-2); }
+select { font: inherit; padding: 0.45rem 0.6rem; border-radius: 4px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); width: 100%; }
+#locator { width: 100%; height: auto; display: block; background: var(--bg); border-radius: 4px; border: 1px solid var(--line); }
+#locator path.bg { fill: var(--land); stroke: var(--surface); stroke-width: 0.3; }
+#locator path.fb { fill: var(--basin); stroke: var(--surface); stroke-width: 0.4; cursor: pointer; }
+#locator path.fb:hover { fill: var(--basin-hover); }
+#locator path.fb.sel { fill: var(--accent); }
+.hint { font-size: 0.82rem; color: var(--muted); }
+
+.slider { display: grid; gap: 0.25rem; }
+.slider .top { display: flex; justify-content: space-between; gap: 1rem; font-size: 0.92rem; }
+.slider .top output { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.slider input[type=range] { width: 100%; accent-color: var(--series); }
+.slider .ref { font-size: 0.8rem; color: var(--muted); }
+
+.result { display: grid; gap: 0.35rem; padding-top: 0.25rem; border-top: 1px solid var(--line); }
+.level { display: inline-flex; align-items: center; gap: 0.5rem; font-weight: 700; font-size: 1.05rem; }
+.level .dot { width: 0.9rem; height: 0.9rem; border-radius: 50%; display: inline-block; }
+.figure { font-size: clamp(2.6rem, 6vw, 3.6rem); font-weight: 800; font-stretch: 75%; line-height: 1; }
+.figure small { font-size: 0.45em; font-weight: 600; font-stretch: 90%; }
+.result p { font-size: 0.92rem; color: var(--ink-2); }
+.chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.chips button, .btn { font: inherit; font-size: 0.82rem; padding: 0.25rem 0.65rem; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; font-variant-numeric: tabular-nums; }
+.chips button:hover, .btn:hover { border-color: var(--ink-2); }
+.chips button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+
+.chart-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.75rem; align-items: end; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 3px; background: var(--surface); }
+.seg input { position: absolute; opacity: 0; pointer-events: none; }
+.seg label { padding: 0.3rem 0.8rem; border-radius: 999px; cursor: pointer; font-size: 0.88rem; color: var(--ink-2); }
+.seg input:checked + label { background: var(--ink); color: var(--bg); }
+.seg input:focus-visible + label { outline: 2px solid var(--accent); }
+.legend { display: flex; flex-wrap: wrap; gap: 0.4rem 1.1rem; font-size: 0.85rem; color: var(--ink-2); align-items: center; }
+.key { display: inline-flex; gap: 0.4rem; align-items: center; }
+.k-line { width: 1.4rem; border-top: 2px solid var(--series); display: inline-block; }
+.k-flood { width: 0; height: 0.9rem; border-left: 2px solid var(--accent); display: inline-block; }
+.chartbox { position: relative; }
+#timeline { width: 100%; height: 220px; display: block; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; touch-action: pan-y; }
+#tip { position: absolute; pointer-events: none; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 0.35rem 0.5rem; font-size: 0.8rem; box-shadow: 0 2px 10px rgba(0,0,0,0.12); white-space: nowrap; }
+#tip strong { display: block; font-size: 0.95rem; }
+
+.tbl { overflow-x: auto; border-top: 1px solid var(--line); }
+table { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
+th, td { text-align: left; padding: 0.55rem 0.75rem 0.55rem 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 600; color: var(--ink-2); font-size: 0.82rem; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+tr.best td { font-weight: 700; }
+@media (max-width: 640px) { .tbl table { min-width: 38rem; } }
+ul.limits, ol.steps { margin: 0; padding-left: 1.2rem; display: grid; gap: 0.45rem; max-width: 70ch; }
+footer.wrap { padding-block: 2.5rem 3rem; color: var(--muted); font-size: 0.85rem; display: grid; gap: 0.4rem; }
+code { font-family: var(--mono); font-size: 0.88em; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<header class="wrap">
+  <div class="eyebrow">Indonesia · river floods · open data model</div>
+  <h1>Indonesia Flood What-If</h1>
+  <p class="lead" id="lead"></p>
+</header>
+
+<section class="wrap stack" aria-labelledby="h-tool">
+  <h2 id="h-tool">Try a scenario</h2>
+  <div class="tool">
+    <div class="card">
+      <label class="field" for="basin">River basin<select id="basin"></select></label>
+      <svg id="locator" role="group" aria-label="Map of the 123 river basins; click one to choose it" viewBox="0 0 470 180"></svg>
+      <div class="hint">Blue areas are the 123 basins where satellites mapped floods between 2002 and 2016. Click one to choose it.</div>
+    </div>
+    <div class="card">
+      <div class="slider">
+        <div class="top"><label for="r7">Rain over the last 7 days</label><output id="r7-out" for="r7"></output></div>
+        <input type="range" id="r7" min="0" step="1">
+        <div class="ref" id="r7-ref"></div>
+      </div>
+      <div class="slider">
+        <div class="top"><label for="r30">Rain over the last 30 days</label><output id="r30-out" for="r30"></output></div>
+        <input type="range" id="r30" min="0" step="1">
+        <div class="ref" id="r30-ref"></div>
+      </div>
+      <div class="slider">
+        <div class="top"><label for="sw">Soil wetness</label><output id="sw-out" for="sw"></output></div>
+        <input type="range" id="sw" min="0" max="100" step="1">
+        <div class="ref">0% is the driest 1% of days in this basin's record, 100% the wettest 1%</div>
+      </div>
+      <div class="result" aria-live="polite">
+        <div class="level"><span class="dot" id="lvl-dot"></span><span id="lvl"></span></div>
+        <div class="figure" id="fig"></div>
+        <p id="fig-text"></p>
+        <p id="reach-text"></p>
+      </div>
+      <div class="stack" style="gap: 0.4rem">
+        <div class="hint">Load the conditions on a day satellites mapped a flood in this basin:</div>
+        <div class="chips" id="chips"></div>
+        <div><button type="button" class="btn" id="typical">Back to a typical day</button></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="wrap stack" aria-labelledby="h-replay">
+  <div class="chart-head">
+    <div class="stack" style="gap: 0.4rem">
+      <h2 id="h-replay">The model replayed over real weather</h2>
+      <p id="replay-text"></p>
+    </div>
+    <div class="seg" role="radiogroup" aria-label="Years shown">
+      <input type="radio" name="span" id="span-all" value="all" checked><label for="span-all">1999–2026</label>
+      <input type="radio" name="span" id="span-test" value="test"><label for="span-test">2002–2016</label>
+    </div>
+  </div>
+  <div class="legend"><span class="key"><span class="k-line"></span>How flood-prone each day was, as a share of the basin's days it beats</span><span class="key"><span class="k-flood"></span>Flood mapped by satellite</span></div>
+  <div class="chartbox"><canvas id="timeline" aria-label="Daily model output for the selected basin with satellite-mapped flood days marked"></canvas><div id="tip" hidden></div></div>
+</section>
+
+<section class="wrap stack" aria-labelledby="h-eval">
+  <h2 id="h-eval">How well does it work?</h2>
+  <p id="eval-text"></p>
+  <div class="tbl"><table id="eval-table"><thead><tr><th>Method</th><th class="num">Average rank of flood days</th><th class="num">95% interval</th><th class="num">Model's edge (95% interval)</th><th class="num">In basin's top 20% of days</th><th class="num">Top 5%</th><th class="num">Top 1%</th></tr></thead><tbody></tbody></table></div>
+  <div class="stack" id="abl" hidden>
+    <h3>Does the training data's geography matter?</h3>
+    <p id="abl-text"></p>
+    <div class="tbl"><table id="abl-table"><thead><tr><th>Model trained</th><th class="num">Flood days used</th><th class="num">Average rank</th><th class="num">Change from the main model (95% interval)</th></tr></thead><tbody></tbody></table></div>
+  </div>
+</section>
+
+<section class="wrap stack" aria-labelledby="h-limits">
+  <h2 id="h-limits">What it can and cannot tell you</h2>
+  <ul class="limits">
+    <li>It ranks how flood-prone conditions are for one basin. It is not a forecast, a warning, or a probability to act on.</li>
+    <li>It learned from floods that satellites could see. Floods under cloud and small floods are often missing, including Jakarta's floods of February 2007 and January 2013, so some "ordinary" training days were really flood days.</li>
+    <li>Rain and soil come from ERA5-Land, a coarse reanalysis that smooths tropical storms. Local rain gauges would sharpen it.</li>
+    <li>It knows nothing about river size, dams, drainage or tides. Coastal flooding in Jakarta, for example, depends on sea level as much as on rain.</li>
+    <li>The record and replay after 2016 are model output only. No Indonesian floods after 2016 are in the satellite record used here.</li>
+  </ul>
+</section>
+
+<section class="wrap stack" aria-labelledby="h-method">
+  <h2 id="h-method">How it was built</h2>
+  <ol class="steps" id="steps"></ol>
+  <p>Everything runs from the notebook <code>indonesia_flood_whatif.ipynb</code>, which downloads the data, trains the model and ends ready for input. It works in Google Colab.</p>
+</section>
+
+<footer class="wrap">
+  <div>Data: DELUGE (CC BY 4.0), which bundles ERA5-Land weather (Copernicus) and HydroATLAS basin attributes (CC BY 4.0); the flood maps it draws on (Global Flood Database, UNOSAT, WorldFloods) remain under their providers' terms. Borders from Natural Earth (public domain). Model: scikit-learn gradient boosting, run here in your browser.</div>
+  <div>Companion page: <a href="https://claude.ai/artifact/KH2yRWhAGZDtiMfnzLHHdQ">Indonesia Blind Spot Atlas</a>, which maps how far Indonesia's basins sit from the open gauge data.</div>
+</footer>
+
+<!--DATA-->
+<script>
+(function () {
+  const J = id => JSON.parse(document.getElementById(id).textContent);
+  const M = J("d-meta"), MODEL = J("d-model"), GEO = J("d-geo");
+  const $ = id => document.getElementById(id);
+  const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+  const nf = new Intl.NumberFormat("en");
+  const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  const B = new Map(M.basins.map(b => [b.id, b]));
+  const day0 = Date.parse(M.dates[0] + "T00:00:00Z");
+  const evalRow = M.results.find(r => r.method === "model");
+
+  // ---------- model (exported gradient-boosted trees) ----------
+  function rawScore(x) {
+    let s = MODEL.baseline;
+    for (const t of MODEL.trees) {
+      let n = 0;
+      while (!t.leaf[n]) { const v = x[t.f[n]]; n = (Number.isNaN(v) ? t.m[n] : v <= t.t[n]) ? t.l[n] : t.r[n]; }
+      s += t.v[n];
+    }
+    return s;
+  }
+  const prob = x => 1 / (1 + Math.exp(-rawScore(x)));
+  function scenario(b, r7, r30, wetPct) {
+    r30 = Math.max(r30, r7);
+    const w = Math.min(Math.max(wetPct, 0), 100) / 100;
+    const x = [r7, r30, b.s_lo + w * (b.s_hi - b.s_lo), r7 / b.q7, r30 / b.q30, w].concat(b.stat);
+    const p = prob(x);
+    // share of the basin's days scoring at or below p, interpolated between the stored quantiles
+    const rec = b.record, q = M.record_quantiles;
+    let k = 0; while (k + 1 < rec.length && rec[k + 1] <= p) k++;
+    let pct = p < rec[0] ? 0 : q[k];
+    if (p >= rec[0] && k + 1 < rec.length && rec[k + 1] > rec[k]) pct += (q[k + 1] - q[k]) * (p - rec[k]) / (rec[k + 1] - rec[k]);
+    return { p, pct };
+  }
+  const LEVELS = M.levels;   // [[cut, name], ...] high to low
+  const levelOf = pct => LEVELS.find(([c]) => pct >= c)[1];
+  const LV_COLOR = { "Very high": "--vhigh", "High": "--high", "Elevated": "--elevated", "Typical": "--typical" };
+
+  // ---------- header + method ----------
+  const nTest = M.basins.reduce((a, b) => a + b.floods.filter(f => f.date >= "2002-01-01" && f.date <= "2016-12-31").length, 0);
+  $("lead").textContent = "Choose an Indonesian river basin, set the rain and soil wetness, and see how those conditions rank against every day in that basin's 1999–2026 record. The model learned from " + nf.format(M.n_train_floods) + " satellite-mapped flood days outside Indonesia and was tested on Indonesia's " + nf.format(nTest) + ", which it never saw.";
+  const pctTxt = v => (v * 100).toFixed(v >= 0.995 && v < 1 ? 1 : 0) + "%";
+  [
+    "Data: DELUGE links " + "satellite flood maps (MODIS, Sentinel-1 and -2, Landsat and others) to river basins and gives daily ERA5-Land weather for each, " + M.dates[0].slice(0, 4) + "–" + M.dates[1].slice(0, 4) + ".",
+    "Features: rain over the last 7 and 30 days and topsoil moisture, each also scaled to the basin's own record, plus basin size, mean rainfall, aridity, slope, elevation and temperature. The windows come from the data: rain stays above normal through the month before a mapped flood and peaks in the last few days, and for Indonesia's floods it jumps three days before the mapped date.",
+    "Training: every flood day outside Indonesia, with ten ordinary days from the same basin for each, at least ten days from any flood. Using the same basins for both stops the model learning where satellites happened to look. Basins that touch Indonesia were left out.",
+    "Model: gradient-boosted trees (scikit-learn), constrained so that more rain or wetter soil never lowers the output.",
+    "Test: every day from 2002 to 2016 in Indonesia's 123 basins. Each mapped flood day is ranked against the same basin's other days; days within three days of a flood are left out because the image date can trail the flood.",
+  ].forEach(s => $("steps").append(el("li", s)));
+
+  // ---------- evaluation ----------
+  const NAMES = { "model": "This model", "rain over 7 days only": "Rain over 7 days only", "rain over 30 days only": "Rain over 30 days only", "soil moisture only": "Soil moisture only" };
+  const sgn = v => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(3);
+  const iv = v => sgn(v.diff) + " (" + sgn(v.lo) + " to " + sgn(v.hi) + ")";
+  const PR = M.paired || {};
+  const ALONE = { "rain over 7 days only": "7-day rain alone", "rain over 30 days only": "30-day rain alone", "soil moisture only": "soil moisture alone" };
+  const unclear = Object.keys(PR).filter(k => PR[k].lo <= 0).map(k => ALONE[k] || k);
+  $("eval-text").textContent = "Indonesia was left out of training. On its " + nf.format(nTest) + " mapped flood days, the model's average rank was " + evalRow["mean rank"].toFixed(2) + " (0.5 is chance; 1 is the most flood-prone day in the basin's record). " + pctTxt(evalRow["top 5%"]) + " of flood days fell in their basin's top 5% of days, against 5% by chance. "
+    + (unclear.length ? "Compared on the same flood dates, its edge over " + unclear.join(" and ") + " is within the noise, so most of the skill comes from how wet a basin already is."
+                      : "Compared on the same flood dates, it ranks flood days higher than any single signal, but the edges are small: most flood days look wet without looking extreme.");
+  M.results.forEach(r => {
+    const tr = el("tr"); if (r.method === "model") tr.className = "best";
+    tr.append(el("td", NAMES[r.method] || r.method), el("td", r["mean rank"].toFixed(3), "num"), el("td", r["95% CI"].replace("-", "–"), "num"),
+      el("td", PR[r.method] ? iv(PR[r.method]) : "–", "num"),
+      el("td", pctTxt(r["in basin's top 20%"]), "num"), el("td", pctTxt(r["top 5%"]), "num"), el("td", pctTxt(r["top 1%"]), "num"));
+    $("eval-table").tBodies[0].append(tr);
+  });
+  if ((M.ablations || []).length) {
+    $("abl").hidden = false;
+    const big = M.ablations.filter(a => a.vs_main.lo > 0 || a.vs_main.hi < 0).map(a => a.method);
+    $("abl-text").textContent = "The same model was retrained on different slices of the world and tested on Indonesia again. "
+      + (big.length ? "Only " + big.join(" and ") + " changed the result beyond the noise."
+                    : "None of them changed the result beyond the noise. The model reads rain and soil relative to each basin's own record, and that signal carries across climates, so Indonesia's gap is not about missing satellite flood records. It is about flood size and river flow, which only gauges measure.");
+    M.ablations.forEach(a => {
+      const tr = el("tr");
+      tr.append(el("td", a.method.replace(/^trained /, "")), el("td", nf.format(a.flood_days), "num"), el("td", a["mean rank"].toFixed(3), "num"), el("td", iv(a.vs_main), "num"));
+      $("abl-table").tBodies[0].append(tr);
+    });
+  }
+
+  // ---------- basin picker ----------
+  const sel = $("basin");
+  const order = M.basins.slice().sort((a, b) => (a.city ? 0 : 1) - (b.city ? 0 : 1) || a.island.localeCompare(b.island) || a.label.localeCompare(b.label));
+  let group = null;
+  order.forEach(b => {
+    const gname = b.city ? "Basins with a major city" : b.island;
+    if (!group || group.label !== gname) { group = el("optgroup"); group.label = gname; sel.append(group); }
+    const o = el("option", b.city ? b.city + " · " + b.island : b.province + " · basin " + b.id); o.value = b.id; group.append(o);
+  });
+  const svg = $("locator"), NS = "http://www.w3.org/2000/svg";
+  GEO.bg.forEach(d => { const p = document.createElementNS(NS, "path"); p.setAttribute("d", d); p.setAttribute("class", "bg"); svg.append(p); });
+  const paths = new Map();
+  GEO.fb.forEach(([id, d]) => {
+    const p = document.createElementNS(NS, "path"); p.setAttribute("d", d); p.setAttribute("class", "fb");
+    const t = document.createElementNS(NS, "title"); const b = B.get(id); t.textContent = b ? (b.city ? b.city + " · " + b.island : b.province) : String(id); p.append(t);
+    p.addEventListener("click", () => choose(id)); svg.append(p); paths.set(id, p);
+  });
+
+  // ---------- controls ----------
+  const r7 = $("r7"), r30 = $("r30"), sw = $("sw");
+  let cur = null, pressed = null;
+  function setRanges(b) {
+    r7.max = String(Math.ceil(b.r7_max / 10) * 10); r30.max = String(Math.ceil(b.r30_max / 10) * 10);
+    $("r7-ref").textContent = "Typical week here: " + nf.format(Math.round(b.r7_med)) + " mm · wettest week on record: " + nf.format(Math.round(b.r7_max)) + " mm";
+    $("r30-ref").textContent = "Typical month here: " + nf.format(Math.round(b.r30_med)) + " mm · wettest on record: " + nf.format(Math.round(b.r30_max)) + " mm";
+  }
+  function typical() { r7.value = Math.round(cur.r7_med); r30.value = Math.round(cur.r30_med); sw.value = 50; markChip(null); update(); }
+  function markChip(btn) { if (pressed) pressed.setAttribute("aria-pressed", "false"); pressed = btn; if (btn) btn.setAttribute("aria-pressed", "true"); }
+  function choose(id) {
+    cur = B.get(id); sel.value = String(id);
+    paths.forEach((p, k) => p.classList.toggle("sel", k === id));
+    const sp = paths.get(id); if (sp) svg.append(sp);
+    setRanges(cur);
+    const chips = $("chips"); chips.replaceChildren();
+    cur.floods.forEach(f => {
+      const btn = el("button", f.date); btn.type = "button"; btn.setAttribute("aria-pressed", "false");
+      btn.addEventListener("click", () => { r7.value = f.rain_7d; r30.value = f.rain_30d; sw.value = f.soil_wetness; markChip(btn); update(); });
+      chips.append(btn);
+    });
+    typical(); drawTimeline();
+  }
+  function update() {
+    if (+r30.value < +r7.value) r30.value = r7.value;
+    const a = +r7.value, c = +r30.value, w = +sw.value;
+    $("r7-out").textContent = nf.format(a) + " mm"; $("r30-out").textContent = nf.format(c) + " mm"; $("sw-out").textContent = w + "%";
+    const { pct } = scenario(cur, a, c, w), lvl = levelOf(pct);
+    $("lvl").textContent = lvl; $("lvl-dot").style.background = "var(" + LV_COLOR[lvl] + ")";
+    $("fig").replaceChildren(document.createTextNode(pctTxt(pct)), el("small", " of days"));
+    const yrs = M.dates[0].slice(0, 4) + "–" + M.dates[1].slice(0, 4);
+    $("fig-text").textContent = pct >= 1 ? "These conditions are more flood-prone than any day in this basin's " + yrs + " record."
+      : "These conditions are more flood-prone than " + pctTxt(pct) + " of days in this basin's " + yrs + " record.";
+    $("reach-text").textContent = lvl === "Typical" ? "Most days look like this." : "Indonesia's mapped flood days reached " + lvl.toLowerCase() + " or above " + pctTxt(M.reach[lvl]) + " of the time in testing.";
+  }
+  [r7, r30, sw].forEach(s => s.addEventListener("input", () => { markChip(null); update(); }));
+  sel.addEventListener("change", () => choose(+sel.value));
+  $("typical").addEventListener("click", typical);
+
+  // ---------- replay timeline (canvas) ----------
+  const cv = $("timeline"), tip = $("tip");
+  let span = "all", hist = null, histId = null;
+  document.querySelectorAll("input[name=span]").forEach(r => r.addEventListener("change", () => { span = r.value; drawTimeline(); }));
+  const dayIndex = s => Math.round((Date.parse(s + "T00:00:00Z") - day0) / 86400000);
+  const dateOf = i => new Date(day0 + i * 86400000).toISOString().slice(0, 10);
+  function series() {
+    if (histId !== cur.id) { const s = atob(cur.history); hist = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) hist[i] = s.charCodeAt(i); histId = cur.id; }
+    return hist;
+  }
+  let geom = null;
+  function drawTimeline() {
+    if (!cur) return;
+    const h = series(), dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+    cv.width = W * dpr; cv.height = H * dpr;
+    const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+    const i0 = span === "all" ? 0 : dayIndex("2002-01-01"), i1 = span === "all" ? h.length - 1 : dayIndex("2016-12-31");
+    const L = 44, R = 10, Tp = 10, Bt = 26, pw = W - L - R, ph = H - Tp - Bt;
+    const X = i => L + (i - i0) / (i1 - i0) * pw, Y = v => Tp + (1 - v / 100) * ph;
+    g.font = "11px " + css("--font"); g.fillStyle = css("--muted"); g.strokeStyle = css("--line"); g.lineWidth = 1;
+    [0, 50, 80, 95].forEach(v => { g.beginPath(); g.moveTo(L, Y(v) + 0.5); g.lineTo(W - R, Y(v) + 0.5); g.stroke(); g.textAlign = "right"; g.fillText(v + "%", L - 6, Y(v) + 4); });
+    g.textAlign = "center";
+    const y0 = +dateOf(i0).slice(0, 4), y1 = +dateOf(i1).slice(0, 4), stepY = (y1 - y0) > 16 ? 4 : 2;
+    for (let y = Math.ceil(y0 / stepY) * stepY; y <= y1; y += stepY) { const i = dayIndex(y + "-01-01"); if (i >= i0 && i <= i1) g.fillText(String(y), X(i), H - 8); }
+    g.strokeStyle = css("--accent"); g.lineWidth = 1.5;
+    cur.floods.forEach(f => { const i = dayIndex(f.date); if (i >= i0 && i <= i1) { g.beginPath(); g.moveTo(X(i) + 0.5, Tp); g.lineTo(X(i) + 0.5, Tp + ph); g.stroke(); } });
+    // one vertical stroke per pixel column showing that column's range keeps 10,000 days legible
+    g.strokeStyle = css("--series"); g.lineWidth = 1; g.beginPath();
+    const per = (i1 - i0) / pw;
+    for (let px = 0; px < pw; px++) {
+      const a = Math.floor(i0 + px * per), b = Math.max(a + 1, Math.floor(i0 + (px + 1) * per));
+      let lo = 255, hi = 0; for (let i = a; i < b && i <= i1; i++) { const v = h[i]; if (v < lo) lo = v; if (v > hi) hi = v; }
+      g.moveTo(L + px + 0.5, Y(lo / 2)); g.lineTo(L + px + 0.5, Y(hi / 2) - 0.01);
+    }
+    g.stroke();
+    geom = { i0, i1, L, pw, Tp, ph, X, Y };
+  }
+  cv.addEventListener("pointermove", e => {
+    if (!geom) return;
+    const r = cv.getBoundingClientRect(), x = e.clientX - r.left;
+    if (x < geom.L || x > geom.L + geom.pw) { tip.hidden = true; return; }
+    let i = Math.round(geom.i0 + (x - geom.L) / geom.pw * (geom.i1 - geom.i0));
+    const near = cur.floods.map(f => dayIndex(f.date)).find(k => Math.abs(geom.X(k) - x) <= 4);
+    if (near != null) i = near;
+    const h = series(), d = dateOf(i);
+    tip.replaceChildren(el("strong", (h[i] / 2).toFixed(1) + "%"), el("span", d + (near != null ? " · flood mapped" : "")));
+    tip.hidden = false;
+    const tx = Math.min(Math.max(x + 12, 0), r.width - tip.offsetWidth - 4);
+    tip.style.left = tx + "px"; tip.style.top = (geom.Y(h[i] / 2) - 44 < 0 ? geom.Y(h[i] / 2) + 10 : geom.Y(h[i] / 2) - 44) + "px";
+  });
+  cv.addEventListener("pointerleave", () => { tip.hidden = true; });
+  window.addEventListener("resize", drawTimeline);
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", drawTimeline);
+  new MutationObserver(drawTimeline).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+
+  // ---------- start on Jakarta's basin (chosen in advance as the showcase) ----------
+  choose(B.has(5060008510) ? 5060008510 : order[0].id);
+  $("replay-text").textContent = "Each day from " + M.dates[0].slice(0, 4) + " to " + M.dates[1].slice(0, 4) + " scored with that day's real rain and soil, for the basin chosen above. Orange lines mark the days satellites mapped a flood. Hover for dates.";
+})();
+</script>

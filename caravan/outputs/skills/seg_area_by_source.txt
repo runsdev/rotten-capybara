@@ -1,0 +1,27 @@
+======================================================================
+  SEGMENTATION ANALYSIS: AREA by SOURCE
+  Aggregation: mean  |  Overall mean: 3,868.03  |  N=16,299
+======================================================================
+
+  Segment                      N   Share         Value    Index   Notable
+  ----------------------------------------------------------------
+  camelsbr                   870    5.3%     41,901.69    1083   *** 
+  camelsgb                   671    4.1%        405.49      10   *** 
+  camels                     671    4.1%        807.50      21   *** 
+  hysets                  12,162   74.6%      1,777.37      46   *** 
+  lamah                      859    5.3%      1,866.43      48   *** 
+  camelscl                   505    3.1%      2,310.42      60   *** 
+  camelsaus                  561    3.4%      2,477.96      64   *** 
+
+  OVER-INDEXING SEGMENTS (index ≥ 120):
+    - camelsbr: index 1083
+
+  UNDER-INDEXING SEGMENTS (index ≤ 80):
+    - camelsgb: index 10
+    - camels: index 21
+    - hysets: index 46
+    - lamah: index 48
+    - camelscl: index 60
+    - camelsaus: index 64
+======================================================================
+seg_area_by_source       exit 0

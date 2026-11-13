@@ -1,0 +1,39 @@
+Shape:   5,356 rows × 21 columns
+Memory:  1.98 MB
+
+Column types:
+  float64         17
+  str             4
+
+Per-column info:
+                            dtype  non_null  null_pct  unique                               sample
+gauge_id                      str      5356       0.0    5356                         GRDC_1159100
+source                        str      5356       0.0       1                                 GRDC
+area                      float64      5356       0.0    5317                        786037.238696
+country                       str      5356       0.0      25                         South Africa
+gauge_lat                 float64      5356       0.0    4467                             -28.7563
+gauge_lon                 float64      5356       0.0    4911                              17.7188
+gauge_name                    str      5356       0.0    5337  ORANGE RIVER, VIOOLSDRIF (27811003)
+aridity_ERA5_LAND         float64      5356       0.0    5306                             6.180256
+aridity_FAO_PM            float64      5356       0.0    5306                             2.942118
+frac_snow                 float64      5356       0.0    2833                                  0.0
+high_prec_dur             float64      5356       0.0    4737                             1.672823
+high_prec_freq            float64      5356       0.0     887                             0.043395
+low_prec_dur              float64      5356       0.0    5280                             7.620455
+low_prec_freq             float64      5356       0.0    3648                             0.688501
+moisture_index_ERA5_LAND  float64      5356       0.0    5306                            -0.851612
+moisture_index_FAO_PM     float64      5356       0.0    5306                            -0.691682
+p_mean                    float64      5356       0.0    5306                             1.213563
+pet_mean_ERA5_LAND        float64      5356       0.0    5306                             7.500127
+pet_mean_FAO_PM           float64      5356       0.0    5300                             3.570445
+seasonality_ERA5_LAND     float64      5356       0.0    5306                             0.227607
+seasonality_FAO_PM        float64      5356       0.0    5306                             0.432775
+
+Sample (5 rows):
+    gauge_id source         area                  country  gauge_lat  gauge_lon                       gauge_name  aridity_ERA5_LAND  aridity_FAO_PM  frac_snow  high_prec_dur  high_prec_freq  low_prec_dur  low_prec_freq  moisture_index_ERA5_LAND  moisture_index_FAO_PM   p_mean  pet_mean_ERA5_LAND  pet_mean_FAO_PM  seasonality_ERA5_LAND  seasonality_FAO_PM
+GRDC_6730105   GRDC 1.548015e+02                   Norway    70.1688    28.8854             SUOVVEJOHKA, BERGEBY           1.440868        0.378305   0.485729       1.105263        0.030185      3.346787       0.584600                  0.077445               0.690582 1.666088            2.400614         0.630290               1.407970            0.904835
+GRDC_4127502   GRDC 1.802876e+06 United States of America    37.9021   -89.8354   MISSISSIPPI RIVER, CHESTER, IL           2.987165        1.074429   0.134198       1.103659        0.012389      3.333008       0.467899                 -0.598398               0.133170 1.985845            5.932046         2.133648               0.477238            1.236499
+GRDC_1197555   GRDC 9.301359e+01             South Africa   -25.6530    30.2590        DAWSONS, GELUK (27613212)           2.029401        1.067365   0.000000       1.315789        0.058179      5.293123       0.642710                 -0.545549              -0.231989 2.688705            5.456460         2.869830               0.874877            1.158730
+GRDC_6227430   GRDC 5.963164e+03                    Spain    38.2479    -1.6938           RIO SEGURA, CALASPARRA           4.416517        2.034101   0.000000       1.387150        0.057632      6.667868       0.759890                 -0.669656              -0.266473 1.273039            5.622399         2.589490               0.745340            1.493858
+GRDC_4133750   GRDC 1.331546e+04 United States of America    42.9646   -85.6771 GRAND RIVER, GRAND RAPIDS, MICH.           2.336966        0.800086   0.194068       1.139144        0.050992      3.198589       0.620671                 -0.446626               0.283891 2.630623            6.147677         2.104726               0.861558            1.185714
+eda_overview             exit 0

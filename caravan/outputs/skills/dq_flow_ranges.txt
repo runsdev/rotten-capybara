@@ -1,0 +1,9 @@
+         column                         rule status                     issues
+     n_negative                   {"max": 0}   PASS                       None
+pct_gap_in_span                  {"max": 20}   FAIL 1905 values above max (20)
+    years_valid                  {"min": 10}   FAIL 4543 values below min (10)
+          q_max                 {"max": 500}   FAIL  53 values above max (500)
+         q_mean                  {"max": 30}   FAIL    8 values above max (30)
+   runoff_ratio                   {"max": 1}   FAIL   794 values above max (1)
+    n_days_file {"min": 26662, "max": 27027}   PASS                       None
+dq_flow_ranges           exit 0

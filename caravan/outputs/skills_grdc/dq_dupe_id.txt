@@ -1,0 +1,4 @@
+Total rows: 5,356
+Full-row duplicates: 0 (0.0%) [PASS]
+Key [gauge_id] duplicates: 0 rows (0 entities) [PASS]
+dq_dupe_id               exit 0

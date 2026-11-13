@@ -1,0 +1,12 @@
+                  column                                                                                                rule status                     issues
+               gauge_lat                                                                             {"min": -90, "max": 90}   PASS                       None
+               gauge_lon                                                                           {"min": -180, "max": 180}   PASS                       None
+                    area                                                                                        {"min": 0.5}   PASS                       None
+               frac_snow                                                                                {"min": 0, "max": 1}   PASS                       None
+                  p_mean                                                                               {"min": 0, "max": 20}   PASS                       None
+      pet_mean_ERA5_LAND                                                                               {"min": 0, "max": 10}   FAIL 8248 values above max (10)
+         pet_mean_FAO_PM                                                                               {"min": 0, "max": 10}   PASS                       None
+moisture_index_ERA5_LAND                                                                               {"min": -1, "max": 1}   PASS                       None
+   moisture_index_FAO_PM                                                                               {"min": -1, "max": 1}   PASS                       None
+                  source {"allowed": ["camels", "camelsaus", "camelsbr", "camelscl", "camelsgb", "hysets", "lamah", "GRDC"]}   PASS                       None
+dq_attr_ranges           exit 0
