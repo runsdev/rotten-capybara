@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Indonesia Flood What-If Live</title>
+<meta name="description" content="How flood-prone is an Indonesian river basin on any date? Live weather from Open-Meteo and a model trained on 43,545 satellite-mapped floods.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+/* Layout: one working band (controls above a map + result rail), then method notes in a reading column. */
+:root {
+  --bg: #f6f7f4; --surface: #ffffff; --ink: #101417; --ink-2: #4a5257; --muted: #737b80; --line: #dde1dc;
+  --basin: #2a78d6; --off: #b9bdb6; --accent: #eb6834; --bar: #9ec5f4; --bar-7: #2a78d6;
+  --typical: #c3c2b7; --elevated: #fab219; --high: #ec835a; --vhigh: #d03b3b;
+  --font: "Archivo", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0e1112; --surface: #161a1c; --ink: #eef0ee; --ink-2: #b7bec1; --muted: #8b9397; --line: #2a3033;
+    --basin: #3987e5; --off: #4a4f50; --accent: #d95926; --bar: #1c5cab; --bar-7: #86b6ef; --typical: #6b6f70;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 16px; line-height: 1.55; }
+.wrap { max-width: 76rem; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+header.wrap { padding-block: 2.5rem 1rem; display: grid; gap: 0.75rem; }
+.eyebrow { font-family: var(--mono); font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+h1 { margin: 0; font-size: clamp(2rem, 4.4vw, 3.2rem); line-height: 1.05; font-weight: 750; font-stretch: 82%; text-wrap: balance; }
+h2 { margin: 0; font-size: 1.35rem; font-weight: 700; font-stretch: 88%; }
+p { margin: 0; max-width: 68ch; }
+.lead { font-size: 1.1rem; color: var(--ink-2); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.controls { display: flex; flex-wrap: wrap; gap: 0.75rem 1rem; align-items: end; padding-block: 0.5rem 1rem; }
+.field { display: grid; gap: 0.3rem; font-size: 0.88rem; color: var(--ink-2); position: relative; }
+.field input { font: inherit; font-size: 1rem; padding: 0.5rem 0.7rem; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+#q { width: min(26rem, 80vw); }
+#results { position: absolute; top: 100%; left: 0; right: 0; z-index: 1000; margin: 0.2rem 0 0; padding: 0.25rem; list-style: none; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 6px 18px rgba(0,0,0,0.12); }
+#results button { width: 100%; text-align: left; font: inherit; font-size: 0.92rem; padding: 0.45rem 0.6rem; border: 0; border-radius: 4px; background: none; color: var(--ink); cursor: pointer; }
+#results button:hover, #results button:focus-visible { background: var(--bg); }
+.btn { font: inherit; font-size: 0.9rem; padding: 0.5rem 0.85rem; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
+.btn:hover { border-color: var(--ink-2); }
+.source-hint { font-size: 0.82rem; color: var(--muted); }
+
+.work { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+@media (max-width: 900px) { .work { grid-template-columns: 1fr; } }
+#map { height: clamp(360px, 62vh, 620px); border-radius: 8px; border: 1px solid var(--line); background: var(--surface); }
+.leaflet-container { font-family: var(--font); }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1.1rem 1.2rem; display: grid; gap: 0.9rem; min-width: 0; }
+.place { font-weight: 700; font-size: 1.1rem; }
+.sub { color: var(--ink-2); font-size: 0.9rem; }
+.level { display: inline-flex; align-items: center; gap: 0.5rem; font-weight: 700; font-size: 1.05rem; }
+.level .dot { width: 0.9rem; height: 0.9rem; border-radius: 50%; display: inline-block; }
+.figure { font-size: clamp(2.6rem, 6vw, 3.6rem); font-weight: 800; font-stretch: 75%; line-height: 1; }
+.figure small { font-size: 0.42em; font-weight: 600; font-stretch: 90%; }
+dl.facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.3rem 1rem; margin: 0; font-size: 0.92rem; }
+dl.facts dt { color: var(--muted); }
+dl.facts dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.note { font-size: 0.84rem; color: var(--muted); }
+.error { color: var(--vhigh); font-weight: 600; }
+canvas#rain { width: 100%; height: 120px; display: block; }
+.slider { display: grid; gap: 0.2rem; }
+.slider .top { display: flex; justify-content: space-between; gap: 1rem; font-size: 0.9rem; }
+.slider output { font-weight: 700; font-variant-numeric: tabular-nums; }
+.slider input { width: 100%; accent-color: var(--basin); }
+details summary { cursor: pointer; color: var(--ink-2); font-size: 0.92rem; }
+.spinner { width: 1rem; height: 1rem; border: 2px solid var(--line); border-top-color: var(--basin); border-radius: 50%; display: inline-block; animation: spin 0.8s linear infinite; vertical-align: -2px; margin-right: 0.4rem; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+section.wrap { padding-block: 2.5rem 0.5rem; display: grid; gap: 0.75rem; }
+ul.notes { margin: 0; padding-left: 1.2rem; display: grid; gap: 0.4rem; max-width: 72ch; }
+footer.wrap { padding-block: 2rem 3rem; font-size: 0.82rem; color: var(--muted); display: grid; gap: 0.35rem; }
+footer a, section a { color: inherit; }
+</style>
+</head>
+<body>
+<header class="wrap">
+  <div class="eyebrow">Indonesia · river floods · live weather</div>
+  <h1>Indonesia Flood What-If</h1>
+  <p class="lead">Search a place or click the map, pick a date from 1950 to nine days ahead, and see how flood-prone that river basin is. Weather comes live from Open-Meteo; the model learned from 43,545 satellite-mapped floods outside Indonesia.</p>
+</header>
+
+<div class="wrap">
+  <div class="controls">
+    <div class="field">
+      <label for="q">Place in Indonesia</label>
+      <input id="q" type="search" placeholder="e.g. Bekasi, Samarinda, Palembang" autocomplete="off">
+      <ul id="results" hidden></ul>
+    </div>
+    <div class="field">
+      <label for="date">Date</label>
+      <input id="date" type="date">
+    </div>
+    <button class="btn" id="today" type="button">Today</button>
+    <div class="source-hint" id="source-hint"></div>
+  </div>
+  <div class="work">
+    <div id="map" role="application" aria-label="Map of Indonesian river basins. Click a blue basin to get a prediction."></div>
+    <div class="panel" id="panel" aria-live="polite"></div>
+  </div>
+</div>
+
+<section class="wrap" aria-labelledby="h-how">
+  <h2 id="h-how">How it works, and its limits</h2>
+  <ul class="notes" id="notes"></ul>
+</section>
+
+<footer class="wrap">
+  <div>Weather data by <a href="https://open-meteo.com/">Open-Meteo.com</a> (CC BY 4.0): ERA5 and ERA5-Land reanalysis (Copernicus Climate Change Service) and the ECMWF IFS forecast. Flood records: DELUGE (CC BY 4.0), built from Global Flood Database, UNOSAT and WorldFloods maps. Basins: HydroBASINS / HydroATLAS (CC BY 4.0). Map: © OpenStreetMap contributors.</div>
+  <div>For research and education. Not a flood warning service: in an emergency follow BMKG and BNPB.</div>
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

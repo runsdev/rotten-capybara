@@ -118,6 +118,34 @@ Indonesia has **0 basins** in Caravan and in GRDC-Caravan. Measured with `script
 
 ---
 
+## Live Site: Indonesia Flood What-If (built 2026-11-14)
+
+**What it is:** a static site in `site/` for Cloudflare Pages.
+- **Inputs:** search a place or click the map, and pick any date from 1950 to 9 days ahead.
+- **Weather:** live from Open-Meteo, called from the visitor's browser with no key and no server. ERA5 is used for dates at least 6 days back; the ECMWF IFS model for recent and future dates. Each 30-day window uses a single source.
+- **Sampling:** rain and soil are averaged over up to 9 points on ERA5's 0.25° grid inside the catchment.
+
+**Basins:** 230 of Indonesia's 231 level-6 catchments.
+- 123 were tested on DELUGE floods; 107 have no mapped floods.
+- One tiny island basin has no land cell nearby and is left out.
+
+**Reference records:** each basin's 1999–2021 record comes from Open-Meteo's public archive on AWS (no account). That is the same data the API serves, so records and live inputs share a source. Earth Engine was not used: the account has no Earth Engine registration.
+
+**Verified:**
+- **Live inputs vs DELUGE inputs** (12 basins, 2013; 9 points): r = 0.99 for 7-day rain, 30-day rain and soil.
+- **The site's method vs the DELUGE pipeline the model was tested on** (all 123 tested basins, 2002–2016): **same level 92.1%**, median percentile gap 2.1 points.
+- **The 416 mapped flood days:** average percentile 0.788 vs 0.791, and 20% vs 20% in the top 5%.
+- **ECMWF IFS inputs** (6 basins, 2018): same level 78%.
+- **Sea cells:** 66 sample points fell on cells with no ERA5-Land soil value and were dropped or replaced, so no basin requests a point that returns null.
+- **JavaScript logic:** inputs, scores and percentiles match Python and scikit-learn on 18 real responses (`tests/whatif.test.mjs`).
+- **Browser:** end-to-end prediction works in headless Chromium.
+
+**Still open:**
+- **Deployment:** needs the user's Cloudflare login, or a dashboard upload of the zip.
+- **Map tiles:** OpenStreetMap's own servers allow only light use.
+
+---
+
 ## EDA Notebook (built 2026-11-13)
 
 **What it is:** `notebooks/indonesia_flood_eda.ipynb`, ready for Colab, with an executed copy in `..._executed.ipynb`. It follows the 40-item `programmatic-eda` checklist and covers:
@@ -320,4 +348,11 @@ WHATIF_DATA=data/product_b jupyter nbconvert --execute --to notebook notebooks/i
 python3 scripts/export_whatif_model.py data/product_b data/product_b   # same scikit-learn version as training
 python3 scripts/build_product_b.py                          # product_b/index.html (+ offline .html)
 python3 scripts/build_eda_notebook.py data/product_b/idn_labels.json   # notebooks/indonesia_flood_eda.ipynb
+# Live site (Cloudflare Pages, static): site/ is the deploy folder; dist/indonesia-flood-whatif-site.zip for upload
+.venv/bin/python scripts/build_site.py                      # base site data: model, catchment outlines, sample points
+.venv/bin/python scripts/openmeteo_history.py               # point histories 1999-2021, Open-Meteo's public AWS archive (no account)
+.venv/bin/python scripts/fix_sea_points.py                  # replace sample points on sea cells (no soil value)
+.venv/bin/python scripts/extend_history.py                  # history for every remaining point
+<colab-like venv>/bin/python scripts/basin_history.py <acceptance test2_ifs.csv>   # records, check vs DELUGE, write site/data
+node tests/whatif.test.mjs                                  # site logic vs Python on real Open-Meteo responses
 ```
