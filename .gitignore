@@ -11,3 +11,10 @@ flood_whatif_data/
 __pycache__/
 *.pyc
 .ipynb_checkpoints/
+
+# Credentials: never commit
+earth-engine-key.json
+*-key.json
+*service-account*.json
+*:Zone.Identifier
+caravan/dist/

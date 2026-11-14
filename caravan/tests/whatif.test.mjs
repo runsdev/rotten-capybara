@@ -1,0 +1,51 @@
+// node tests/whatif.test.mjs : checks site/whatif.js against the Python pipeline on real cached Open-Meteo responses.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { plan, requestUrl, inputsFrom, makeModel, features, percentile, levelOf, findBasin } from "../site/whatif.js";
+
+const site = JSON.parse(readFileSync(new URL("../site/data/basins.json", import.meta.url)));
+const model = makeModel(JSON.parse(readFileSync(new URL("../site/data/model.json", import.meta.url))));
+const geo = JSON.parse(readFileSync(new URL("../site/data/basins.geojson", import.meta.url)));
+const cases = JSON.parse(readFileSync(new URL("./whatif_fixture.json", import.meta.url)));
+const B = new Map(site.basins.map(b => [b.id, b]));
+let failures = 0;
+const check = (name, fn) => { try { fn(); console.log("ok  ", name); } catch (e) { failures++; console.log("FAIL", name, "-", e.message); } };
+
+check("source plan by date", () => {
+  const today = "2026-11-14";
+  assert.equal(plan("2026-11-01", today).source, "era5");
+  assert.equal(plan("2026-11-09", today).source, "ifs");
+  assert.equal(plan("2026-11-23", today).source, "ifs");
+  assert.equal(plan("2026-11-24", today), null);
+  assert.deepEqual([plan("2013-01-29", today).start, plan("2013-01-29", today).end], ["2012-12-31", "2013-01-29"]);
+  assert.match(requestUrl([[-6.25, 106.75]], plan("2013-01-29", today)), /archive-api.*models=era5_seamless.*|models=era5_seamless/);
+});
+
+let maxIn = 0, maxP = 0, maxPct = 0, levelDiff = 0;
+for (const c of cases) {
+  const b = B.get(c.basin), p = { source: "era5", start: c.start, end: c.end };
+  const x = inputsFrom(c.response, p);
+  maxIn = Math.max(maxIn, Math.abs(x.rain7 - c.expect.rain7), Math.abs(x.rain30 - c.expect.rain30), Math.abs(x.soil - c.expect.soil) * 1000);
+  const s = model(features(b, x.rain7, x.rain30, x.soil));
+  maxP = Math.max(maxP, Math.abs(s - c.expect.p));
+  const pct = percentile(b, site.record_quantiles, s);
+  maxPct = Math.max(maxPct, Math.abs(pct - c.expect.pct_site));
+  if (levelOf(site.levels, pct) !== levelOf(site.levels, c.expect.pct_site)) levelDiff++;
+}
+check(`inputs match Python on ${cases.length} real responses (max diff ${maxIn.toExponential(1)})`, () => assert.ok(maxIn < 1e-6));
+check(`scores match scikit-learn (max diff ${maxP.toExponential(1)})`, () => assert.ok(maxP < 1e-5));
+check(`percentiles match the Python lookup on the stored record (max diff ${maxPct.toExponential(1)})`, () => assert.ok(maxPct < 1e-6));
+check(`levels agree (${cases.length - levelDiff}/${cases.length})`, () => assert.equal(levelDiff, 0));
+
+check("missing values are errors, not zero rain", () => {
+  const c = cases[0], bad = structuredClone(c.response);
+  bad[0].daily.precipitation_sum[5] = null;
+  assert.throws(() => inputsFrom(bad, { source: "era5", start: c.start, end: c.end }), /no rain value/);
+});
+check("point to basin lookup", () => {
+  assert.equal(findBasin(geo, 106.85, -6.2)?.id, 5060008510);    // Jakarta
+  assert.equal(findBasin(geo, 110.0, -5.0), null);                 // the middle of the Java Sea
+  assert.equal(findBasin(geo, 101.7, 3.1), null);                  // Kuala Lumpur, outside Indonesia
+});
+console.log(failures ? `${failures} failing` : "all passed");
+process.exit(failures ? 1 : 0);
