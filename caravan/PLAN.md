@@ -106,10 +106,25 @@ Indonesia has **0 basins** in Caravan and in GRDC-Caravan. Measured with `script
   - without 2022: −0.001 (−0.007 to +0.005)
   - The basin-relative signal transfers across climates. The missing piece in Indonesia is flood size, which needs gauges.
   - These come from the notebook itself (`RUN_ABLATIONS = True`) and are saved in `whatif_meta.json`.
+- **Training curve:** scikit-learn's early stopping scored a random 10% of the training rows after every round. Held-out log loss went from 0.3047 to 0.2452 after 100 rounds and 0.2430 after 300. It was still falling, so early stopping never triggered.
+- **Cross-validation on unseen basins:** 5 folds split by basin, using the worldwide training rows.
+  - ROC AUC **0.815 ± 0.003**, against 0.702 for 7-day rain alone.
+  - Average precision 0.39 against a 0.091 flood share; log loss 0.241.
+- **Standard metrics on Indonesia:**
+  - The mean rank *is* the within-basin ROC AUC; the notebook asserts this against scikit-learn.
+  - Pooled ROC AUC 0.779.
+  - Pooled average precision 0.0023 against a 0.062% base rate; soil moisture alone 0.0025. This metric rests on a handful of top-ranked flood days, so it does not separate them (one flood day near the top is worth about 0.0002). In each basin's top 1% of days: model 6.0% of flood days, soil moisture alone 2.4%.
+- **Alert levels on Indonesia** (false alarms include floods no satellite mapped):
+
+  | Level | Flags basin's top | Flood days caught | Missed | False alarms | Precision | Lift | Flagged days per basin-year |
+  |---|---|---|---|---|---|---|---|
+  | Very high | 1% | 25 | 391 | 6,680 | 0.37% | 6.0× | 3.6 |
+  | High | 5% | 80 | 336 | 33,288 | 0.24% | 3.9× | 18.1 |
+  | Elevated | 20% | 226 | 190 | 133,081 | 0.17% | 2.7× | 72.2 |
 
 **Verified:**
 - **Clean run:** the notebook runs top to bottom in a fresh Colab-like environment (Python 3.12, pandas 2.2.2, numpy 2.0.2, scikit-learn 1.6.1) from an empty data folder.
-  - Pinned to 2 cores: **3.9 minutes total**, 2.6 of them downloading 533 MB.
+  - Pinned to 2 cores: **4.3 minutes total** without the comparison models, 2.7 of them downloading 533 MB. The cross-validation adds about 22 s; the comparison models add about 35 s.
   - Peak memory: **3.2 GB**, against Colab's roughly 12.7 GB.
   - Page check: the page's percentile matches the notebook's `predict()` for the two Jakarta examples (40.0% vs 40.1%, 99.8% vs 99.8%).
 - **Reproducible:** a re-run produces a byte-identical model.
@@ -343,11 +358,11 @@ python3 scripts/zip_fetch.py https://ndownloader.figshare.com/files/20087237 \
 .venv/bin/python scripts/product_a_data.py                  # scores, calibration, population -> data/product_a/
 python3 scripts/build_product_a.py                          # product_a/index.html (+ offline .html)
 # Flood What-If (product B)
-python3 scripts/build_notebook.py data/product_b/idn_labels.json   # notebooks/indonesia_flood_whatif.ipynb
+.venv/bin/python scripts/build_notebook.py data/product_b/idn_labels.json   # notebooks/indonesia_flood_whatif.ipynb
 WHATIF_DATA=data/product_b jupyter nbconvert --execute --to notebook notebooks/indonesia_flood_whatif.ipynb   # or run in Colab
 python3 scripts/export_whatif_model.py data/product_b data/product_b   # same scikit-learn version as training
 python3 scripts/build_product_b.py                          # product_b/index.html (+ offline .html)
-python3 scripts/build_eda_notebook.py data/product_b/idn_labels.json   # notebooks/indonesia_flood_eda.ipynb
+.venv/bin/python scripts/build_eda_notebook.py data/product_b/idn_labels.json   # notebooks/indonesia_flood_eda.ipynb
 # Live site (Cloudflare Pages, static): site/ is the deploy folder; dist/indonesia-flood-whatif-site.zip for upload
 .venv/bin/python scripts/build_site.py                      # base site data: model, catchment outlines, sample points
 .venv/bin/python scripts/openmeteo_history.py               # point histories 1999-2021, Open-Meteo's public AWS archive (no account)

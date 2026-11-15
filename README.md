@@ -7,7 +7,7 @@ Open-data machine learning for Indonesian river floods (SDG 6.5, 11.5, 13.1, 17.
 | **Indonesia Blind Spot Atlas** | How far each of Indonesia's 6,701 river basins sits from the open gauge data flood AI is trained on: 84% of land lies outside it | `caravan/product_a/` |
 | **Indonesia Flood What-If** | A model trained on 43,545 satellite-mapped floods worldwide: set rain and soil wetness for a basin, see how flood-prone that is | `caravan/product_b/` |
 | **Indonesia Flood What-If, live** | Search a place or click the map, pick a date from 1950 to nine days ahead; live weather from Open-Meteo, 230 river basins. Public: https://indonesia-flood-whatif.pages.dev | `caravan/site/` |
-| **Flood What-If notebook** | Downloads the data, trains and tests the model, ends ready for input (Colab, about 4 minutes) | `caravan/notebooks/indonesia_flood_whatif.ipynb` |
+| **Flood What-If notebook** | Downloads the data, trains the model (training curve, cross-validation on unseen basins), tests it on Indonesia (ROC, hits and misses per alert level), ends ready for input (Colab, about 4 minutes) | `caravan/notebooks/indonesia_flood_whatif.ipynb` |
 | **EDA notebook** | Exploratory data analysis of all three datasets (Colab, about 4 minutes) | `caravan/notebooks/indonesia_flood_eda.ipynb` |
 
 The `*_executed.ipynb` copies have every output filled in. The `.html` files in `product_a/` and `product_b/` open in a browser; `indonesia-*.html` are the standalone versions.
