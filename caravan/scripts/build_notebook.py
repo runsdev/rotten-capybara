@@ -2,7 +2,7 @@
 
 Basin labels for Indonesia (island, province, city) are embedded from labels.json, computed locally from
 Natural Earth admin-1 (public domain) so the notebook does not need the 40 MB provinces file.
-Usage: python3 scripts/build_notebook.py <labels.json>
+Usage: .venv/bin/python scripts/build_notebook.py <labels.json>   (any Python with nbformat)
 """
 import json
 import sys
@@ -25,7 +25,7 @@ This notebook runs end to end on open data:
 1. Downloads only the parts it needs (533 MB) from [DELUGE](https://zenodo.org/records/23733318), which links 43,978 satellite-mapped flood days to 11,124 river basins worldwide, with daily ERA5-Land weather from 1999 to 2026. DELUGE is CC BY 4.0; the flood maps it draws on (Global Flood Database, UNOSAT, WorldFloods) remain under their providers' terms.
 2. Builds features: rain over the last 7 and 30 days and topsoil moisture, both raw and relative to each basin's own record.
 3. Trains a gradient-boosted model on every basin outside Indonesia. "No flood" examples come from other days in the same basin, so the model learns *when* floods happen, not *where satellites looked*.
-4. Tests on Indonesia's 123 basins and 416 mapped flood days, against rainfall-only baselines.
+4. Tests on Indonesia's 123 basins and 416 mapped flood days, against rainfall-only baselines, after cross-validating on unseen basins worldwide.
 5. Ends **ready for input**: call `predict(...)` or use the sliders.
 
 **Runtime:** about 4 minutes from an empty folder on 2 CPU cores, the size of Colab's free tier (measured: 2.6 minutes to download 533 MB from Zenodo, whose speed varies, and about 1.5 minutes to compute). Peak memory is 3.2 GB. Use *Runtime → Run all*; no GPU is needed. Setting `RUN_ABLATIONS = True` adds four comparison models, about 40 seconds more.
@@ -283,15 +283,46 @@ def training_rows(mask, neg_per_pos=10, buffer=10, drop_year=None):
     return np.array(I), np.array(Tt), np.array(y)
 
 MONO = [1, 1, 1, 1, 1, 1] + [0] * (1 + len(STATIC))
+PARAMS = dict(max_iter=300, learning_rate=0.05, max_leaf_nodes=31, monotonic_cst=MONO, random_state=0)
 def train(mask, drop_year=None):
     I, Tt, y = training_rows(mask, drop_year=drop_year)
-    clf = HistGradientBoostingClassifier(max_iter=300, learning_rate=0.05, max_leaf_nodes=31,
-                                         monotonic_cst=MONO, random_state=0)
-    return clf.fit(features(I, Tt), y), int(y.sum())
+    return HistGradientBoostingClassifier(**PARAMS).fit(features(I, Tt), y), (I, Tt, y)
 
 t0 = time.time()
-model, n_pos = train(~touch_idn)
+model, (I_tr, T_tr, y_tr) = train(~touch_idn)
+n_pos = int(y_tr.sum())
 print(f"trained on {n_pos:,} flood days from {(~touch_idn).sum():,} basins outside Indonesia in {time.time() - t0:.0f}s")"""),
+md(r"""### Training curve
+
+While training, scikit-learn set aside a random 10% of these rows (same basins, same flood share) and fitted the trees on the other 90%. After every boosting round it scored both parts. Lower log loss is better; a held-out curve turning upward would mean the model was memorising its training rows."""),
+code(r"""fig, ax = plt.subplots(figsize=(7, 3))
+ax.plot(-model.train_score_, color="#2a78d6", lw=2, label="rows the trees were fitted on (90%)")
+ax.plot(-model.validation_score_, color="#eb6834", lw=2, label="held-out rows (10%)")
+ax.set_xlabel("Boosting round"); ax.set_ylabel("Log loss")
+ax.set_title("Held-out loss keeps falling, more slowly, through all 300 rounds", loc="left", fontsize=11)
+ax.legend(frameon=False, fontsize=8); plt.tight_layout(); plt.show()
+v = -model.validation_score_
+stop = "never triggered" if model.n_iter_ == PARAMS["max_iter"] else f"stopped training at round {model.n_iter_}"
+print(f"held-out log loss: {v[0]:.4f} before training, {v[100]:.4f} after 100 rounds, {v[-1]:.4f} after {model.n_iter_}; "
+      f"lowest at round {v.argmin()}, so early stopping {stop}")"""),
+md(r"""### Cross-validation on unseen basins
+
+The held-out rows above come from basins the model also trained on. A stricter check splits the training basins into five groups, trains on four and scores the fifth, so every scored basin is new to the model. Non-flood rows come from the same basins as the flood rows, so the score measures *when* floods happen, not *where*. Rain over 7 days (relative to the basin's record) on its own is the reference. These non-flood rows are at least 10 days from any flood, while the Indonesia test below keeps every day more than 3 days from one, so the two scores are not directly comparable."""),
+code(r"""from sklearn.model_selection import GroupKFold
+from sklearn.metrics import roc_auc_score, average_precision_score, log_loss
+
+X_tr = features(I_tr, T_tr)
+cv = []
+for k, (a, b) in enumerate(GroupKFold(n_splits=5).split(X_tr, y_tr, groups=I_tr)):
+    p = HistGradientBoostingClassifier(**PARAMS).fit(X_tr[a], y_tr[a]).predict_proba(X_tr[b])[:, 1]
+    cv.append({"fold": k + 1, "basins": len(np.unique(I_tr[b])), "flood days": int(y_tr[b].sum()),
+               "ROC AUC": roc_auc_score(y_tr[b], p), "rain 7 days only, ROC AUC": roc_auc_score(y_tr[b], X_tr[b, 3]),
+               "average precision": average_precision_score(y_tr[b], p), "log loss": log_loss(y_tr[b], p)})
+CV = pd.DataFrame(cv).set_index("fold")
+print(f"ROC AUC on unseen basins: {CV['ROC AUC'].mean():.3f} ± {CV['ROC AUC'].std():.3f} across folds "
+      f"(rain over 7 days alone: {CV['rain 7 days only, ROC AUC'].mean():.3f}); "
+      f"flood share {y_tr.mean():.3f}, the average precision of a random guess")
+CV.round(3)"""),
 md(r"""## 5. Test on Indonesia
 
 Indonesia was never seen in training. For each of its 123 basins, every day from 2002 to 2016 (the years its floods were mapped) is scored, and each mapped flood day is ranked against that basin's other days. A rank of 0.5 is chance; 1.0 means the flood day was the most flood-prone day in the record. Days within three days of a flood are left out because the image date can trail the flood. The confidence interval resamples the 38 flood dates."""),
@@ -326,9 +357,9 @@ def report(name, r, boot=1000):
             "top 5%": round((r["rank"] >= 0.95).mean(), 3), "top 1%": round((r["rank"] >= 0.99).mean(), 3)}
 
 X_eval = features(EI, ET)
-ranks = {"model": flood_day_ranks(model.predict_proba(X_eval)[:, 1])}
-for k, col in [("rain over 7 days only", 3), ("rain over 30 days only", 4), ("soil moisture only", 5)]:
-    ranks[k] = flood_day_ranks(X_eval[:, col])
+SCORES = {"model": model.predict_proba(X_eval)[:, 1], "rain over 7 days only": X_eval[:, 3],
+          "rain over 30 days only": X_eval[:, 4], "soil moisture only": X_eval[:, 5]}
+ranks = {k: flood_day_ranks(s) for k, s in SCORES.items()}
 results = pd.DataFrame([report(k, v) for k, v in ranks.items()]).set_index("method")
 print(f"{EY.sum()} flood days on {len(np.unique(ET[EY == 1]))} dates in {len(np.unique(EI))} Indonesian basins")
 results"""),
@@ -350,7 +381,8 @@ if RUN_ABLATIONS:
                            ("trained in the tropics only", ~touch_idn & tropical, None),
                            ("trained without Southeast Asia", ~touch_sea, None),
                            ("trained without 2022 floods", ~touch_idn, 2022)]:
-        m2, n2 = train(mask, drop_year=dy)
+        m2, (_, _, y2) = train(mask, drop_year=dy)
+        n2 = int(y2.sum())
         r2 = flood_day_ranks(m2.predict_proba(X_eval)[:, 1])
         row = report(name, r2) | {"flood_days": n2, "vs_main": paired(r2, ranks["model"])}
         ABLATIONS.append(row)
@@ -365,6 +397,49 @@ ax.set_ylabel("Flood days")
 ax.set_title("Indonesia, never seen in training: flood days rank high", loc="left", fontsize=11)
 ax.text(0.02, len(ranks["model"]) / 20 * 1.05, "what chance would give", color="#52514e", fontsize=8)
 plt.tight_layout(); plt.show()"""),
+md(r"""### Standard metrics
+
+The mean rank above is already a ROC AUC: the chance that a flood day scores higher than a non-flood day **of the same basin**, averaged over flood days (the code checks this against scikit-learn). The pooled versions rank all of Indonesia's basin-days together, so they also count differences *between* basins. Average precision looks small because mapped flood days are rare (base rate printed below) and satellites miss many floods, so some "false alarms" are floods nobody mapped.
+
+Pooled average precision does not separate the model from soil moisture alone: it rests on the few flood days at the very top of the pooled ranking. For the top of each basin's own days, which is how the What-If levels work, see the top 1% column of the results table above."""),
+code(r"""per_basin = [(roc_auc_score(EY[m], SCORES["model"][m]), EY[m].sum()) for m in (EI == i for i in np.unique(EI[EY == 1]))]
+auc_b, n_b = np.array(per_basin).T
+assert np.isclose(np.average(auc_b, weights=n_b), ranks["model"]["rank"].mean())   # mean rank = within-basin ROC AUC
+METRICS = pd.DataFrame({k: {"ROC AUC within basins (= mean rank)": ranks[k]["rank"].mean(), "ROC AUC pooled": roc_auc_score(EY, s),
+                            "average precision, pooled": average_precision_score(EY, s)} for k, s in SCORES.items()}).T
+print(f"base rate: {EY.mean():.3%} of {len(EY):,} Indonesian basin-days are mapped flood days (the average precision of a random guess)")
+METRICS.round(4)"""),
+md(r"""### ROC curve and the alert levels
+
+Flag a day when its score is in the basin's top x% of days. Then x is the false-alarm rate, and the share of mapped flood days flagged is the hit rate. The dots are the What-If levels: Elevated, High and Very high flag a basin's top 20%, 5% and 1% of days. In the table, precision is the share of flagged days that were mapped flood days, and lift is precision divided by the base rate."""),
+code(r"""COLORS = {"model": "#2a78d6", "rain over 7 days only": "#eb6834", "rain over 30 days only": "#1baf7a", "soil moisture only": "#eda100"}
+CUTS = [(0.99, "Very high"), (0.95, "High"), (0.80, "Elevated")]
+x = np.linspace(0, 1, 501)
+fig, ax = plt.subplots(figsize=(5.5, 4.6))
+for k, r in ranks.items():
+    ax.plot(x, (r["rank"].to_numpy()[:, None] >= 1 - x).mean(0), color=COLORS[k], lw=2, label=f"{k} (AUC {r['rank'].mean():.3f})")
+ax.plot([0, 1], [0, 1], color="#898781", lw=1, ls="--", label="chance (AUC 0.5)")
+for c, name in CUTS:
+    hit = (ranks["model"]["rank"] >= c).mean()
+    ax.scatter(1 - c, hit, s=36, color="#2a78d6", edgecolor="white", zorder=3)
+    ax.annotate(f"{name}: {hit:.0%}", (1 - c, hit), xytext=(8, -4), textcoords="offset points", fontsize=8, color="#52514e")
+ax.set_xlabel("False-alarm rate (share of non-flood days flagged)"); ax.set_ylabel("Hit rate (share of flood days flagged)")
+ax.set_title("ROC within each basin, Indonesia 2002-2016", loc="left", fontsize=11)
+ax.legend(frameon=False, fontsize=8, loc="lower right"); plt.tight_layout(); plt.show()
+
+# non-flood days ranked among their own basin's non-flood days, with the same mid-rank as flood_day_ranks
+neg = EY == 0
+g = pd.Series(SCORES["model"][neg]).groupby(EI[neg])
+neg_rank = ((g.rank() - 0.5) / g.transform("size")).to_numpy()
+fr, basin_years = ranks["model"]["rank"], len(np.unique(EI)) * (t_hi - t_lo + 1) / 365.25
+rows = []
+for c, name in CUTS:
+    hits, fa = int((fr >= c).sum()), int((neg_rank >= c).sum())
+    rows.append({"level": name, "flags top": f"{1 - c:.0%}", "flood days caught": hits, "missed": len(fr) - hits,
+                 "false alarms": fa, "hit rate": hits / len(fr), "precision": hits / (hits + fa),
+                 "lift": hits / (hits + fa) / EY.mean(), "flagged days per basin-year": (hits + fa) / basin_years})
+LEVEL_TABLE = pd.DataFrame(rows).set_index("level")
+LEVEL_TABLE.round({"hit rate": 3, "precision": 4, "lift": 1, "flagged days per basin-year": 1})"""),
 md(r"""## 6. Ready for input
 
 `predict(basin, rain_7d_mm, rain_30d_mm, soil_wetness_pct)` scores a scenario for one Indonesian basin. The result is compared with **every day in that basin's 1999–2026 record**, so "higher than 97% of days" means only 3% of real days looked more flood-prone.
