@@ -2,7 +2,14 @@
 
 Basin labels for Indonesia (island, province, city) are embedded from labels.json, computed locally from
 Natural Earth admin-1 (public domain) so the notebook does not need the 40 MB provinces file.
-Usage: .venv/bin/python scripts/build_notebook.py <labels.json>   (any Python with nbformat)
+The news-reported flood days of the second test (Groundsource, CC BY 4.0) are embedded the same way, from the
+extract that scripts/groundsource_extract.py writes, so the notebook needs no second download.
+Usage: .venv/bin/python scripts/build_notebook.py <labels.json> [groundsource_idn.json] [--id] [--strings]
+(any Python with nbformat)
+
+--id writes the Bahasa Indonesia version, notebooks/indonesia_flood_whatif_id.ipynb. Its text is in
+scripts/notebook_id.py, which checks every Indonesian cell against the English cell below, so edit both together.
+--strings (with --id) also prints how each string in the code was translated.
 """
 import json
 import sys
@@ -10,9 +17,13 @@ from pathlib import Path
 
 import nbformat as nbf
 
-labels = json.load(open(sys.argv[1]))
+args = [a for a in sys.argv[1:] if not a.startswith("--")]
+labels = json.load(open(args[0], encoding="utf-8"))
 LABELS = {int(k): v for k, v in labels["labels"].items()}
 CITIES = {int(k): v for k, v in labels["cities"].items()}
+news = json.load(open(args[1] if len(args) > 1 else "data/product_b/groundsource_idn.json", encoding="utf-8"))
+NEWS_INFO = {k: v for k, v in news.items() if k != "basins"}
+NEWS_BITS = "{\n" + ",\n".join(f'    "{b}": "{s}"' for b, s in news["basins"].items()) + "\n}"
 
 md, code = nbf.v4.new_markdown_cell, nbf.v4.new_code_cell
 cells = [
@@ -26,11 +37,14 @@ This notebook runs end to end on open data:
 2. Builds features: rain over the last 7 and 30 days and topsoil moisture, both raw and relative to each basin's own record.
 3. Trains a gradient-boosted model on every basin outside Indonesia. "No flood" examples come from other days in the same basin, so the model learns *when* floods happen, not *where satellites looked*.
 4. Tests on Indonesia's 123 basins and 416 mapped flood days, against rainfall-only baselines, after cross-validating on unseen basins worldwide.
-5. Ends **ready for input**: call `predict(...)` or use the sliders.
+5. Tests again on a record the model never saw and that was collected in a different way: floods reported in the news ([Groundsource](https://zenodo.org/records/18647054), CC BY 4.0), with more than 58,000 flood days in the same basins.
+6. Ends **ready for input**: call `predict(...)` or use the sliders.
 
 **Runtime:** about 4 minutes from an empty folder on 2 CPU cores, the size of Colab's free tier (measured: 2.6 minutes to download 533 MB from Zenodo, whose speed varies, and about 1.5 minutes to compute). Peak memory is 3.2 GB. Use *Runtime → Run all*; no GPU is needed. Setting `RUN_ABLATIONS = True` adds four comparison models, about 40 seconds more.
 
 **What it predicts, and what it does not.** Flood days come from satellite images (MODIS, Sentinel and others). Floods under cloud and small floods are often missed, so a "no flood" day may still have flooded. The output is a ranking of how flood-prone the conditions are *for that basin*, not a warning or a probability you can act on.
+
+*Versi bahasa Indonesia: `indonesia_flood_whatif_id.ipynb`.*
 """),
 code(r"""# Packages. Colab already has most of them; numcodecs reads the compressed weather arrays.
 # pip may say "you may need to restart the kernel": not needed here, nothing it installs was loaded yet.
@@ -262,7 +276,7 @@ def features(i, t):
     i, t = np.asarray(i), np.asarray(t)
     return np.c_[R7[i, t], R30[i, t], S[i, t], R7[i, t] / Q7[i], R30[i, t] / Q30[i],
                  (S[i, t] - S_LO[i]) / (S_HI[i] - S_LO[i]), stat[i]]
-print(len(FEATURES), "features")"""),
+print(f"{len(FEATURES)} features")"""),
 md(r"""## 4. Train on the rest of the world
 
 Every flood day outside Indonesia is a positive example. Negatives are ten random days from the **same basin**, at least ten days away from any of its mapped floods. Monotonic constraints make the model obey common sense: more rain or wetter soil can never lower the prediction."""),
@@ -411,7 +425,9 @@ print(f"base rate: {EY.mean():.3%} of {len(EY):,} Indonesian basin-days are mapp
 METRICS.round(4)"""),
 md(r"""### ROC curve and the alert levels
 
-Flag a day when its score is in the basin's top x% of days. Then x is the false-alarm rate, and the share of mapped flood days flagged is the hit rate. The dots are the What-If levels: Elevated, High and Very high flag a basin's top 20%, 5% and 1% of days. In the table, precision is the share of flagged days that were mapped flood days, and lift is precision divided by the base rate."""),
+Flag a day when its score is in the basin's top x% of days. Then x is the false-alarm rate, and the share of mapped flood days flagged is the hit rate. The dots are the What-If levels: Elevated, High and Very high flag a basin's top 20%, 5% and 1% of days. In the table, precision is the share of flagged days that were mapped flood days, and lift is precision divided by the base rate.
+
+**Precision has a ceiling set by the flood record, not by the model.** The last column is the precision of a perfect model: one that flags the same share of each basin's days and puts every mapped flood day on top. Satellites mapped so few flood days here that even this perfect model would be wrong about most of the days it flags. Section 6 repeats the test on a fuller record."""),
 code(r"""COLORS = {"model": "#2a78d6", "rain over 7 days only": "#eb6834", "rain over 30 days only": "#1baf7a", "soil moisture only": "#eda100"}
 CUTS = [(0.99, "Very high"), (0.95, "High"), (0.80, "Elevated")]
 x = np.linspace(0, 1, 501)
@@ -432,15 +448,125 @@ neg = EY == 0
 g = pd.Series(SCORES["model"][neg]).groupby(EI[neg])
 neg_rank = ((g.rank() - 0.5) / g.transform("size")).to_numpy()
 fr, basin_years = ranks["model"]["rank"], len(np.unique(EI)) * (t_hi - t_lo + 1) / 365.25
+
+def best_precision(floods, days, share):
+    # a perfect model flags `share` of each basin's days and puts that basin's flood days first
+    return np.minimum(floods, share * days).sum() / (share * days.sum())
+
+per_basin_days = pd.Series(EY).groupby(EI).agg(["sum", "size"])
 rows = []
 for c, name in CUTS:
     hits, fa = int((fr >= c).sum()), int((neg_rank >= c).sum())
     rows.append({"level": name, "flags top": f"{1 - c:.0%}", "flood days caught": hits, "missed": len(fr) - hits,
                  "false alarms": fa, "hit rate": hits / len(fr), "precision": hits / (hits + fa),
-                 "lift": hits / (hits + fa) / EY.mean(), "flagged days per basin-year": (hits + fa) / basin_years})
+                 "lift": hits / (hits + fa) / EY.mean(), "flagged days per basin-year": (hits + fa) / basin_years,
+                 "precision of a perfect model": best_precision(per_basin_days["sum"], per_basin_days["size"], 1 - c)})
 LEVEL_TABLE = pd.DataFrame(rows).set_index("level")
-LEVEL_TABLE.round({"hit rate": 3, "precision": 4, "lift": 1, "flagged days per basin-year": 1})"""),
-md(r"""## 6. Ready for input
+LEVEL_TABLE.round({"hit rate": 3, "precision": 4, "lift": 1, "flagged days per basin-year": 1, "precision of a perfect model": 4})"""),
+md(r"""## 6. A second test: floods reported in the news
+
+The satellite record is thin: 416 flood days on 38 dates in fifteen years. Floods under cloud, short floods and small floods never reach it, so many of the "false alarms" above may be floods that nobody mapped.
+
+[Groundsource](https://zenodo.org/records/18647054) (Mayo et al., Google, 2026, CC BY 4.0) is a different kind of record: 2.6 million flood events found in news articles, each with a place, a start date and an end date. The next cell holds a small extract made for this notebook by `scripts/groundsource_extract.py`. For each of the 123 test basins it stores one bit per day from 2001 to early 2026: was at least one news-reported flood under way in the basin? An event is assigned to the basin that contains a point inside its reported area; 288,395 events fall in the test basins.
+
+The model was trained on satellite-mapped floods outside Indonesia and has never seen this record. News has blind spots of its own: the number of reports grows strongly over the years and favours cities, so a day without a report is still not proof that nothing flooded."""),
+code("# Groundsource extract for the 123 test basins. NEWS_INFO says where it comes from and how it was changed.\n"
+     "# Each value decodes to one bit per day: numpy.unpackbits(zlib.decompress(base64.b64decode(value))).\n"
+     f"NEWS_INFO = {json.dumps(NEWS_INFO, indent=4)}\n"
+     f"NEWS_BITS = {NEWS_BITS}"),
+code(r"""IDN_ROWS = np.flatnonzero(in_idn)
+d0 = int(np.searchsorted(dates.values, np.datetime64(NEWS_INFO["first_day"])))
+n_news = min(NEWS_INFO["n_days"], T - d0)
+NEWS = np.zeros((len(IDN_ROWS), T), bool)                     # basins x days: was a flood reported in the news?
+SAT = np.zeros((len(IDN_ROWS), T), bool)                      # the satellite record in the same layout
+DAILY = {k: np.empty((len(IDN_ROWS), T)) for k in SCORES}     # every method's score for every day of every test basin
+for k, i in enumerate(IDN_ROWS):
+    bits = np.unpackbits(np.frombuffer(zlib.decompress(base64.b64decode(NEWS_BITS[str(int(basin_ids[i]))])), np.uint8))
+    NEWS[k, d0:d0 + n_news] = bits[:n_news]
+    SAT[k, events[i]] = True
+    X = features(np.full(T, i), np.arange(T))
+    DAILY["model"][k], DAILY["rain over 7 days only"][k] = model.predict_proba(X)[:, 1], X[:, 3]
+    DAILY["rain over 30 days only"][k], DAILY["soil moisture only"][k] = X[:, 4], X[:, 5]
+news_end = dates[d0 + n_news - 1]
+both = sum(NEWS[k, max(t - 3, 0):t + 4].any() for k, t in zip(*np.nonzero(SAT)))
+print(f"news record: {NEWS.sum():,} flood days in {NEWS.any(1).sum()} basins, {NEWS_INFO['first_day']} to {news_end.date()}")
+print(f"satellite record: {SAT.sum()} flood days in {SAT.any(1).sum()} basins")
+print(f"{both} of {SAT.sum()} satellite-mapped flood days ({both / SAT.sum():.0%}) have a news-reported flood in the same basin within 3 days")
+
+years = np.arange(2002, news_end.year + 1)
+fig, axes = plt.subplots(2, 1, figsize=(7, 3.8), sharex=True)
+for ax, A, name, color in [(axes[0], SAT, "Mapped by satellite", "#eb6834"), (axes[1], NEWS, "Reported in the news", "#2a78d6")]:
+    ax.bar(years, pd.Series(A.sum(0)).groupby(dates.year).sum().reindex(years, fill_value=0), color=color)
+    ax.set_ylabel("Flood days")
+    ax.set_title(f"{name}: {int(A.sum()):,} flood days in the 123 test basins", loc="left", fontsize=10)
+axes[1].set_xlabel(f"Year ({news_end.year} is incomplete)")
+plt.tight_layout(); plt.show()"""),
+md(r"""### Ranking skill on the news record
+
+The measure is the same as in Section 5: the ROC AUC within each basin, which is the average rank of a flood day among the same basin's non-flood days. Here every day is scored and none is left out, because a news event has a start and an end date.
+
+Two periods are scored separately. In 2002–2016, the years of the satellite test, news reports are still sparse. From 2017 on they are dense, and these are years the satellite test does not cover. The confidence intervals resample whole calendar months, because floods in the same month are not independent."""),
+code(r"""month = (dates.year * 12 + dates.month).to_numpy()
+PERIODS = [("2002-2016", "2002-01-01", "2016-12-31"), (f"2017-{news_end.year}", "2017-01-01", str(news_end.date()))]
+
+def window(a, b):
+    return slice(int(np.searchsorted(dates.values, np.datetime64(a))), int(np.searchsorted(dates.values, np.datetime64(b))) + 1)
+
+def flood_ranks(Y, S, w):
+    # mid-rank of each flood day among the same basin's non-flood days in the window; the mean is the within-basin ROC AUC
+    out = []
+    for y, s in zip(Y[:, w], S[:, w]):
+        if y.any():
+            neg = np.sort(s[~y])
+            r = (np.searchsorted(neg, s[y], "left") + np.searchsorted(neg, s[y], "right")) / 2 / len(neg)
+            out.append(pd.DataFrame({"month": month[w][y], "rank": r}))
+    return pd.concat(out, ignore_index=True)
+
+def month_ci(values, months, boot=2000):
+    # 95% interval of the mean, resampling whole calendar months
+    g = values.groupby(months.to_numpy()).agg(["sum", "size"]).to_numpy()
+    pick = np.random.default_rng(0).integers(0, len(g), (boot, len(g)))
+    return np.quantile(g[pick, 0].sum(1) / g[pick, 1].sum(1), [.025, .975])
+
+rows = []
+for name, a, b in PERIODS:
+    R = {k: flood_ranks(NEWS, s, window(a, b)) for k, s in DAILY.items()}
+    for k, r in R.items():
+        lo, hi = month_ci(r["rank"], r["month"])
+        row = {"period": name, "method": k, "flood days": len(r), "ROC AUC within basins": round(r["rank"].mean(), 3),
+               "95% CI": f"{lo:.3f}-{hi:.3f}", "model minus this method (95% CI)": ""}
+        if k != "model":
+            d = R["model"]["rank"] - r["rank"]
+            lo, hi = month_ci(d, r["month"])
+            row["model minus this method (95% CI)"] = f"{d.mean():+.3f} ({lo:+.3f} to {hi:+.3f})"
+        rows.append(row)
+NEWS_RESULTS = pd.DataFrame(rows).set_index(["period", "method"])
+NEWS_RESULTS"""),
+md(r"""### Alert levels against both records
+
+Now flag each basin's top 1%, 5% and 20% of days in the period and count how many flagged days had a flood on record. The satellite rows repeat Section 5 with every day kept in, so they differ slightly from the table there."""),
+code(r"""def level_table(Y, S, w):
+    y, s = Y[:, w], S[:, w]
+    pct = (pd.DataFrame(s).rank(axis=1).to_numpy() - 0.5) / s.shape[1]      # each day's rank among all days of its basin
+    rows = []
+    for c, name in CUTS:
+        flag = pct >= c
+        hits = int((flag & y).sum())
+        rows.append({"level": name, "flags top": f"{1 - c:.0%}", "flagged days": int(flag.sum()), "of them flood days": hits,
+                     "hit rate": hits / y.sum(), "base rate": y.mean(), "precision": hits / flag.sum(), "lift": hits / flag.sum() / y.mean(),
+                     "precision of a perfect model": best_precision(y.sum(1), np.full(len(y), y.shape[1]), 1 - c)})
+    return pd.DataFrame(rows).set_index("level")
+
+BOTH_LEVELS = pd.concat({f"satellite, {PERIODS[0][0]}": level_table(SAT, DAILY["model"], window(*PERIODS[0][1:])),
+                         **{f"news, {name}": level_table(NEWS, DAILY["model"], window(a, b)) for name, a, b in PERIODS}}, names=["record"])
+BOTH_LEVELS.round({"hit rate": 3, "base rate": 4, "precision": 4, "lift": 1, "precision of a perfect model": 4})"""),
+md(r"""**What the second test shows**
+
+- **The ranking skill carries over.** Within-basin ROC AUC is 0.781 on news-reported floods in 2002–2016 and 0.765 from 2017 on, against 0.787 on the satellite record. The two records barely overlap (13% of satellite flood days have a news report within three days), so this is close to an independent check.
+- **The model now clearly beats every single signal.** With 20 to 120 times more flood days, the differences that stayed within noise in Section 5 are clear in both periods: the model ranks flood days higher than rain over 7 days, rain over 30 days or soil moisture alone.
+- **Precision follows the record, not the model.** On Very high days it goes from 0.4% (satellite) to 7.9% (news, 2002–2016) to 39% (news, from 2017) with the same model and the same alert rule. What changed is how many floods the record holds, as the perfect-model column shows. News reports are incomplete too, so the true share of Very high days with flooding somewhere in the basin is unknown.
+- **Lift falls as the record fills up** (5.8, 6.4 and 3.2 times the base rate). From 2017 on, ten basins have a news-reported flood on more than a third of all days, and the busiest on 72%, which leaves little room above the base rate. Lift cannot be compared across records; ROC AUC can."""),
+md(r"""## 7. Ready for input
 
 `predict(basin, rain_7d_mm, rain_30d_mm, soil_wetness_pct)` scores a scenario for one Indonesian basin. The result is compared with **every day in that basin's 1999–2026 record**, so "higher than 97% of days" means only 3% of real days looked more flood-prone.
 
@@ -456,11 +582,8 @@ def label(b):
     city = CITY.get(str(b))
     return (f"{city} area · " if city else "") + f"{prov}, {isl} · basin {b}"
 
-# every day of each Indonesian basin's record, scored once, so a scenario can be ranked against it
-RECORD = {}
-for b in IDN:
-    i = IDX[b]
-    RECORD[b] = np.sort(model.predict_proba(features(np.full(T, i), np.arange(T)))[:, 1])
+# every day of each Indonesian basin's record (scored in Section 6), so a scenario can be ranked against it
+RECORD = {b: np.sort(DAILY["model"][k]) for k, b in enumerate(IDN)}
 
 LEVELS = [(0.99, "Very high"), (0.95, "High"), (0.80, "Elevated"), (0.0, "Typical")]
 reach = {name: float((ranks["model"]["rank"] >= cut).mean()) for cut, name in LEVELS}
@@ -527,11 +650,13 @@ for s in (r7, r30, sw):
     s.observe(show, "value")
 display(W.VBox([pick, r7, r30, sw, out]))
 set_basin()   # draw the first result now (also makes it appear when the notebook runs without a browser)"""),
-md(r"""## 7. Save the trained model
+md(r"""## 8. Save the trained model
 
 Writes the model and the Indonesian basin data that the companion web page uses. Download them from the file browser on the left if you want to keep them."""),
 code(r"""import joblib
 joblib.dump(model, os.path.join(DATA_DIR, "whatif_model.joblib"))
+print("saved", os.path.join(DATA_DIR, "whatif_model.joblib"))"""),
+code(r"""# The basin data for the web page. Its method and level names are the English ones, which the page's build scripts read.
 q = np.r_[np.linspace(0, 0.9, 91), np.linspace(0.901, 1, 100)]
 meta = {"features": FEATURES, "static": STATIC, "dates": [str(dates[0].date()), str(dates[-1].date())],
         "results": results.reset_index().to_dict("records"), "reach": reach, "n_train_floods": n_pos,
@@ -552,13 +677,19 @@ for b in IDN:
                     "soil_wetness": round(float(np.clip((S[i, t] - S_LO[i]) / (S_HI[i] - S_LO[i]), 0, 1) * 100), 1)} for t in events[i]],
     })
 json.dump(meta, open(os.path.join(DATA_DIR, "whatif_meta.json"), "w"))
-print("saved", os.path.join(DATA_DIR, "whatif_model.joblib"), "and whatif_meta.json")"""),
+print("saved", os.path.join(DATA_DIR, "whatif_meta.json"))"""),
 ]
 
+name = "indonesia_flood_whatif.ipynb"
+if "--id" in sys.argv:
+    import notebook_id
+    cells = notebook_id.translate(cells, {"news_info": NEWS_INFO, "news_bits": NEWS_BITS, "labels": LABELS, "cities": CITIES},
+                                  show_strings="--strings" in sys.argv)
+    name = "indonesia_flood_whatif_id.ipynb"
 nb = nbf.v4.new_notebook(cells=cells, metadata={
     "kernelspec": {"name": "python3", "display_name": "Python 3"}, "language_info": {"name": "python"},
-    "colab": {"provenance": [], "name": "indonesia_flood_whatif.ipynb"}})
-out = Path("notebooks/indonesia_flood_whatif.ipynb")
+    "colab": {"provenance": [], "name": name}})
+out = Path("notebooks") / name
 out.parent.mkdir(exist_ok=True)
 nbf.write(nb, out)
 print("wrote", out, f"({len(cells)} cells)")

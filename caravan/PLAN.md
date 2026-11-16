@@ -4,7 +4,8 @@
 **Analyst:** you
 **Requestor:** self (non-commercial academic research)
 **Date created:** 2026-11-13 (reframed the same day)
-**Target delivery date:** 2026-12-04 (proposed)
+**Target delivery date:** 2026-11-28, the competition deadline (confirmed by the user on 2026-11-15; the earlier 2026-12-04 was a proposal)
+**Competition deliverables:** the Flood What-If notebook, slides or a video, and links to the live site and the repository, all in Bahasa Indonesia
 **Status:** Draft: framing proposed; data verified and audited (steps 1 and 4 done)
 
 ---
@@ -76,6 +77,7 @@ Indonesia has **0 basins** in Caravan and in GRDC-Caravan. Measured with `script
 
 **What it is:**
 - **Notebook:** `notebooks/indonesia_flood_whatif.ipynb`, ready for Colab.
+- **Notebook in Bahasa Indonesia:** `notebooks/indonesia_flood_whatif_id.ipynb`, the version for the judges. Same code; see "Bahasa Indonesia Version" below.
 - **Page:** https://claude.ai/artifact/MHF9zPQXWVEpAJ4LJs2iMm (private until shared).
 
 **Model:**
@@ -108,7 +110,7 @@ Indonesia has **0 basins** in Caravan and in GRDC-Caravan. Measured with `script
   - These come from the notebook itself (`RUN_ABLATIONS = True`) and are saved in `whatif_meta.json`.
 - **Training curve:** scikit-learn's early stopping scored a random 10% of the training rows after every round. Held-out log loss went from 0.3047 to 0.2452 after 100 rounds and 0.2430 after 300. It was still falling, so early stopping never triggered.
 - **Cross-validation on unseen basins:** 5 folds split by basin, using the worldwide training rows.
-  - ROC AUC **0.815 ± 0.003**, against 0.702 for 7-day rain alone.
+  - ROC AUC **0.815 ± 0.004**, against 0.702 for 7-day rain alone. (The 2026-11-15 run on Windows prints ± 0.004 where the earlier Linux run printed ± 0.003; the mean and the main model's predictions are identical.)
   - Average precision 0.39 against a 0.091 flood share; log loss 0.241.
 - **Standard metrics on Indonesia:**
   - The mean rank *is* the within-basin ROC AUC; the notebook asserts this against scikit-learn.
@@ -122,6 +124,8 @@ Indonesia has **0 basins** in Caravan and in GRDC-Caravan. Measured with `script
   | High | 5% | 80 | 336 | 33,288 | 0.24% | 3.9× | 18.1 |
   | Elevated | 20% | 226 | 190 | 133,081 | 0.17% | 2.7× | 72.2 |
 
+- **Precision ceiling:** a perfect model that flags the same share of each basin's days would reach only 6.2% (Very high), 1.2% (High) and 0.31% (Elevated), because the satellite record holds 416 flood days among 671,421 basin-days. The notebook shows this as the last column of the table.
+
 **Verified:**
 - **Clean run:** the notebook runs top to bottom in a fresh Colab-like environment (Python 3.12, pandas 2.2.2, numpy 2.0.2, scikit-learn 1.6.1) from an empty data folder.
   - Pinned to 2 cores: **4.3 minutes total** without the comparison models, 2.7 of them downloading 533 MB. The cross-validation adds about 22 s; the comparison models add about 35 s.
@@ -130,6 +134,172 @@ Indonesia has **0 basins** in Caravan and in GRDC-Caravan. Measured with `script
 - **Reproducible:** a re-run produces a byte-identical model.
 - **Browser matches:** the page's scorer matches scikit-learn to within 3e-7 on 1,000 inputs.
 - **Not yet:** not run inside Colab itself.
+
+---
+
+## Second Test Set: News-Reported Floods (built 2026-11-15)
+
+**What it is:** Section 6 of the What-If notebook. It scores the unchanged model against Groundsource (Mayo et al., Google, 2026; Zenodo 18647054; CC BY 4.0), a record of 2,646,302 flood events found in news articles, 2000–2026.
+
+**Extract:** `data/product_b/groundsource_idn.json` (39 kB), written by `scripts/groundsource_extract.py`.
+- `build_notebook.py` embeds it in the notebook. The GitHub repo is private, so Colab could not fetch a separate file from it.
+- An event belongs to the test basin that contains its polygon's point-on-surface. 326,163 events have that point in Indonesia (Natural Earth 50 m outline) and **288,395** fall in the 123 test basins.
+- The extract keeps one bit per basin and day: was at least one event under way? That gives 58,413 flood basin-days from 2001-01-23 to 2026-02-03, in 122 of the 123 basins.
+- No event in the source is longer than 7 days, so the 7-day cap changes nothing.
+- News reports grow from 19 flood basin-days in 2002 to 8,969 in 2025.
+- Only 53 of the 416 satellite flood days (13%) have a news flood in the same basin within 3 days, so the two records are close to independent.
+
+**Ranking skill** (within-basin ROC AUC; every day scored, none left out; news intervals resample calendar months):
+
+| Record | Period | Flood days | Model (95% CI) | Model minus 7-day rain | minus 30-day rain | minus soil moisture |
+|---|---|---|---|---|---|---|
+| Satellite | 2002–2016 | 416 | 0.787 (0.731–0.823) | +0.035 (+0.008 to +0.062) | +0.020 (−0.009 to +0.047) | +0.007 (−0.024 to +0.040) |
+| News | 2002–2016 | 8,320 | 0.781 (0.744–0.812) | +0.017 (+0.004 to +0.029) | +0.020 (+0.012 to +0.029) | +0.036 (+0.020 to +0.049) |
+| News | 2017–2026 | 50,091 | 0.765 (0.741–0.786) | +0.018 (+0.009 to +0.027) | +0.021 (+0.014 to +0.028) | +0.037 (+0.027 to +0.046) |
+
+- The skill carries over to a record the model never saw.
+- On the news record the model is clearly better than every single signal, in both periods. The satellite record was too small to show that for 30-day rain and soil moisture.
+
+**Alert levels** (flag each basin's top share of all days in the period; the satellite rows keep every day, so they differ slightly from the Product B table):
+
+| Record | Level | Flagged days | Flood days among them | Precision | Lift | Precision of a perfect model |
+|---|---|---|---|---|---|---|
+| Satellite, 2002–2016 | Very high | 6,699 | 24 | 0.36% | 5.8× | 6.2% |
+| | High | 33,379 | 77 | 0.23% | 3.7× | 1.2% |
+| | Elevated | 133,598 | 225 | 0.17% | 2.7× | 0.31% |
+| News, 2002–2016 | Very high | 6,699 | 527 | 7.9% | 6.4× | 46% |
+| | High | 33,379 | 1,868 | 5.6% | 4.5× | 20% |
+| | Elevated | 133,598 | 4,560 | 3.4% | 2.8× | 6.2% |
+| News, 2017–2026 | Very high | 4,042 | 1,577 | 39% | 3.2× | 88% |
+| | High | 20,254 | 6,580 | 32% | 2.6× | 71% |
+| | Elevated | 81,045 | 20,170 | 25% | 2.0× | 45% |
+
+- Precision follows how full the flood record is, not the model: the model and the alert rule are the same in all three blocks.
+- Lift falls as the record fills up. From 2017 on, ten basins have a news flood on more than a third of all days (the busiest on 72%).
+
+**Correction to the earlier handoff figures.** The handoff reported Very high precision of 11.5% (2002–2016) and 56% (2017–2026) on the news record. Both reproduce exactly (11.5% and 55.7%) under that session's method, which differs from the table above in two ways:
+- It flagged a day when it ranked in the top 1% of the basin's *non-flood* days. When floods are common this flags more than 1% of days (1.95% of all days in 2017–2026).
+- For 2002–2016 it counted only the 96 basins that have a news flood in that period.
+
+Flagging each basin's top 1% of all days, in all 123 basins, gives 7.9% and 39%. The AUCs (0.781 and 0.765) and the 13% overlap are unchanged. The handoff's event counts (335,966 in Indonesia, 288,178 in the test basins) differ slightly from the counts above; that session's code was not kept, so the cause is unknown.
+
+**Verified:**
+- Clean run on 2026-11-16 (Windows, Python 3.12.10, pandas 2.2.2, numpy 2.0.2, scikit-learn 1.6.1, 16 cores) from an empty data folder with the comparison models on: 3.6 minutes, 2.8 of them downloading 533 MB. Section 6 takes under 4 seconds. This run is the committed `indonesia_flood_whatif_executed.ipynb`. (The run of 2026-11-15 took 3.8 minutes.)
+- The `whatif_meta.json` it writes matches the committed one: every value is equal except 63 of the 23,493 record quantiles, which differ in the last floating-point digit (largest relative difference 3e-16). An earlier note here said "identical, value for value"; that comparison allowed a tolerance of 1e-12.
+- The notebook runs top to bottom with the new section, and the retrained model gives identical predictions to the committed `whatif_model.joblib` (largest difference 0.0 on 20,000 random inputs). The file's bytes differ on this Windows machine; the cause was not traced, and the committed model file was left as it is.
+
+---
+
+## Bahasa Indonesia Version of the Notebook (built 2026-11-16)
+
+**Files:** `notebooks/indonesia_flood_whatif_id.ipynb` and its executed copy `indonesia_flood_whatif_id_executed.ipynb`. The English notebook stays; each links to the other in its introduction.
+
+**How it is built:** `scripts/build_notebook.py ... --id` takes the Indonesian cells from `scripts/notebook_id.py`.
+- **Translated:** all markdown, code comments, printed messages, chart labels, table headings, and the names of methods and levels.
+- **Left in English:** identifiers, file names, the product name "Indonesia Flood What-If", and the terms ROC AUC, log loss and lift.
+- **One cell fewer (41, not 42):** the Indonesian notebook saves the model but does not write `whatif_meta.json`. That file's method and level names are the English ones that `build_site.py` and `build_product_b.py` read, so only the English notebook writes it.
+
+**Checks the build makes** (it refuses to write the notebook otherwise):
+- Every English cell is unchanged since its Indonesian cell was written (a hash per cell). After editing the English text, update the Indonesian cell and paste the new hash from the error message.
+- Every Indonesian code cell is the same program as the English one once comments are dropped and string literals blanked, with the same expressions in the same order inside each f-string.
+- Each English string literal has one Indonesian form everywhere, and no two share one. Many of them are dictionary keys and column names used across cells.
+
+**Terms** (use the same ones on the site and slides):
+
+| English | Indonesian |
+|---|---|
+| river basin | DAS (daerah aliran sungai) |
+| flood day / mapped flood day | hari banjir / hari banjir terpetakan |
+| news-reported flood | banjir yang diberitakan |
+| record | catatan |
+| alert level | tingkat kerawanan |
+| Very high / High / Elevated / Typical | Sangat tinggi / Tinggi / Agak tinggi / Biasa |
+| hit rate / false alarm / base rate | tingkat deteksi / alarm palsu / proporsi dasar |
+| precision / precision of a perfect model | presisi / presisi model sempurna |
+| held-out / cross-validation / fold | disisihkan / validasi silang / lipatan |
+| confidence interval (95% CI) | selang kepercayaan (SK 95%) |
+| rain over 7 days only / soil moisture only | hanya hujan 7 hari / hanya kelembapan tanah |
+
+- The level names are not the official flood statuses (Waspada, Siaga, Awas), because the output is not a warning.
+- Numbers in the Indonesian prose use Indonesian punctuation (0,787 and 43.978). Code output keeps Python's (0.787 and 43,978); the introduction says so.
+
+**Verified on 2026-11-16:**
+- Both notebooks ran from empty folders with the comparison models on, with no errors: Indonesian 3.4 minutes, English 3.6 minutes.
+- All 344 numbers in the text and table outputs of the 24 shared code cells are the same in both runs, and each has 6 figures. Run times and the download report were left out of the comparison.
+- The model the Indonesian notebook saves gives the same predictions as the committed one (largest difference 0.0 on 20,000 random inputs).
+- The numbers in all 17 Indonesian markdown cells match the English ones.
+- The six Indonesian figures were looked at; three labels that ran past the plot were shortened.
+- **Not checked:** no Indonesian speaker has read the text, and neither notebook has run inside Colab itself.
+
+---
+
+## GEOGLOWS Discharge Experiment (run 2026-11-15)
+
+**Question:** does modelled river discharge add skill to the What-If model?
+
+**Data:** GEOGLOWS v2 retrospective daily discharge, a public Zarr store on AWS (CC BY 4.0; river network from TDX-Hydro, CC BY-SA 4.0). It covers 6,838,900 river reaches from 1940-01-01 to 2026-11-09. It routes ERA5 runoff, so it is not independent of the model's rain and soil inputs: within a basin, its rank correlation with the model's score has a median of 0.84.
+
+**Method** (`scripts/geoglows_discharge.py`, then `scripts/geoglows_experiment.py`, which runs the notebook's own cells so the model and both test sets are the notebook's):
+- **Reaches:** up to 4 per basin, chosen among the reaches inside the polygon that drain no more than the basin's own area.
+- **Features:** each reach's discharge as a percentile of its own 1999–2026 record, and as a share of its 99th percentile; both averaged over the basin's reaches.
+- **Coverage:** 121 of the 123 test basins have such a reach. One of them has constant discharge, so it ranks at chance.
+- **Training subset:** 973 random basins outside Indonesia that have discharge (4,061 flood days). Fetching all 10,991 would need roughly 100 GB of download.
+
+**Results on Indonesia** (within-basin ROC AUC; in brackets the difference from the reference model and its 95% interval):
+
+| Score | Satellite 2002–2016 | News 2002–2016 | News 2017–2026 |
+|---|---|---|---|
+| Notebook model (reference for the next two rows) | 0.787 | 0.781 | 0.765 |
+| Discharge alone | 0.759 (−0.020, −0.046 to +0.006) | 0.763 (−0.018, −0.032 to −0.004) | 0.735 (−0.030, −0.042 to −0.018) |
+| 0.75 × model + 0.25 × discharge, as percentiles | 0.789 (+0.003, −0.002 to +0.009) | 0.783 (+0.002, −0.001 to +0.005) | 0.764 (−0.000, −0.003 to +0.002) |
+| Retrained on the 973 basins without discharge (reference for the next row) | 0.788 | 0.782 | 0.765 |
+| Retrained on the 973 basins with discharge | 0.786 (−0.001, −0.013 to +0.011) | 0.780 (−0.002, −0.009 to +0.006) | 0.758 (−0.007, −0.013 to −0.001) |
+
+- **Worldwide, discharge helps a little.** In 5-fold cross-validation on unseen basins, ROC AUC rises from 0.795 to 0.806, by +0.008 to +0.015 in every fold.
+- **In Indonesia it does not help** on any of the three tests, alone, blended or as trained features.
+- **Reach choice matters but does not change the answer.** A first try with each basin's main river (the reach with the largest drained area inside the polygon) scored lower alone: 0.739, 0.750 and 0.720.
+- **Side result:** the model retrained on 973 basins matches the full model in Indonesia, so the number of training basins is not what limits it.
+
+**Decision:** discharge is not added to the model, the notebook or the live site.
+
+---
+
+## Short-Window Rain and Longer Training Experiment (run 2026-11-16)
+
+**Question:** does the model improve with rain over shorter windows, or with more boosting rounds?
+
+**Script:** `scripts/short_rain_experiment.py`. It runs the notebook's cells, so the data, training rows and tests are the notebook's. About 2.5 minutes.
+- **New features**, each raw and relative to the basin's 99th percentile: rain on the day itself, rain over 3 days, and the wettest single day of the last 7.
+- **Rounds:** up to 1,000 instead of 300, with scikit-learn's early stopping.
+
+**Protocol, fixed before the first run:**
+- Variants were compared by 5-fold cross-validation on unseen basins worldwide. Indonesia played no part in the choice.
+- Only a variant that beat the notebook's model in every fold went on to the Indonesian tests.
+- Adopt only if within-basin ROC AUC on the news record rises by more than 0.01 in both periods.
+
+**Cross-validation on unseen basins** (ROC AUC, mean of 5 folds; the notebook's model scores 0.8150):
+
+| Features | Up to 300 rounds | Up to 1,000 rounds |
+|---|---|---|
+| Notebook's 12 features | 0.8150 | 0.8161 |
+| + 1-day and 3-day rain | 0.8169 | 0.8175 |
+| + wettest day of the last 7 | 0.8152 | 0.8156 |
+| + all three | 0.8169 | **0.8180** |
+
+- The best variant gains +0.003, by +0.0003 to +0.0044 per fold. It was the only one sent to the Indonesian tests.
+- More rounds alone gained +0.001 and tied the notebook's model in one fold, so it did not qualify.
+
+**Indonesian tests of the best variant** (all three features, 389 rounds; differences from the notebook's model with 95% intervals):
+
+| Test | Notebook's model | Best variant |
+|---|---|---|
+| Satellite, 2002–2016 | 0.787 | 0.781 (by flood date: −0.000, −0.010 to +0.010) |
+| News, 2002–2016 | 0.781 | 0.782 (+0.001, −0.001 to +0.004) |
+| News, 2017–2026 | 0.765 | 0.766 (+0.001, +0.000 to +0.003) |
+
+**Decision:** the model is not changed. The gain on the news record is +0.001, a tenth of the threshold.
+
+**What this leaves:** more training basins, modelled discharge, shorter rain windows and longer training have now all been tried, and none moves the Indonesian scores. The untested options are the flood labels (training on Groundsource news floods as well as satellite maps) and the rainfall source (ERA5-Land is coarse for tropical storms).
 
 ---
 
@@ -341,6 +511,8 @@ Run them through `scripts/skill_main.py`. Also, `value_range_validator` swallows
 
 ## How to Run
 
+On Windows, use `.venv\Scripts\python.exe` in place of `.venv/bin/python`, and set `PYTHONUTF8=1` first so files are read as UTF-8.
+
 ```bash
 cd caravan
 ./scripts/fetch_caravan.sh data/parts                       # Caravan, resumable, ~4 h
@@ -358,7 +530,18 @@ python3 scripts/zip_fetch.py https://ndownloader.figshare.com/files/20087237 \
 .venv/bin/python scripts/product_a_data.py                  # scores, calibration, population -> data/product_a/
 python3 scripts/build_product_a.py                          # product_a/index.html (+ offline .html)
 # Flood What-If (product B)
-.venv/bin/python scripts/build_notebook.py data/product_b/idn_labels.json   # notebooks/indonesia_flood_whatif.ipynb
+.venv/bin/python scripts/build_notebook.py data/product_b/idn_labels.json   # notebooks/indonesia_flood_whatif.ipynb (embeds data/product_b/groundsource_idn.json)
+.venv/bin/python scripts/build_notebook.py data/product_b/idn_labels.json --id   # notebooks/indonesia_flood_whatif_id.ipynb (text in scripts/notebook_id.py, checked against the English)
+# Second test set (Groundsource news floods); <whatif data> is the folder the notebook downloaded DELUGE into
+python3 scripts/fetch_ranges.py https://zenodo.org/api/records/18647054/files/groundsource_2026.parquet/content \
+  data/groundsource/groundsource_2026.parquet cd1b5de6508f7aad8e1d1d0dd4cecea6      # 667 MB, parallel range requests
+.venv/bin/python scripts/groundsource_extract.py data/groundsource/groundsource_2026.parquet <whatif data> data/product_b/groundsource_idn.json
+# GEOGLOWS discharge experiment (about 11 GB of download and 15 minutes for 1,000 training basins)
+python3 scripts/fetch_ranges.py https://geoglows-v2.s3.us-west-2.amazonaws.com/tables/v2-model-table.parquet data/geoglows/v2-model-table.parquet
+python3 scripts/fetch_ranges.py https://geoglows-v2.s3.us-west-2.amazonaws.com/tables/package-metadata-table.parquet data/geoglows/package-metadata-table.parquet
+.venv/bin/python scripts/geoglows_discharge.py <whatif data> data/geoglows data/geoglows/discharge_1000.npz 1000 4
+WHATIF_DATA=<whatif data> .venv/bin/python scripts/geoglows_experiment.py data/geoglows/discharge_1000.npz
+WHATIF_DATA=<whatif data> .venv/bin/python scripts/short_rain_experiment.py   # short-window rain and longer training (about 3 minutes)
 WHATIF_DATA=data/product_b jupyter nbconvert --execute --to notebook notebooks/indonesia_flood_whatif.ipynb   # or run in Colab
 python3 scripts/export_whatif_model.py data/product_b data/product_b   # same scikit-learn version as training
 python3 scripts/build_product_b.py                          # product_b/index.html (+ offline .html)
