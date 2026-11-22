@@ -37,7 +37,7 @@ P, T, features, PARAMS, MONO = g["P"], g["T"], g["features"], g["PARAMS"], g["MO
 I_tr, T_tr, y_tr, X_tr = g["I_tr"], g["T_tr"], g["y_tr"], g["X_tr"]
 EI, ET, ranks, flood_day_ranks, paired = g["EI"], g["ET"], g["ranks"], g["flood_day_ranks"], g["paired"]
 IDN_ROWS, NEWS, DAILY, PERIODS = g["IDN_ROWS"], g["NEWS"], g["DAILY"], g["PERIODS"]
-flood_ranks, month_ci, window = g["flood_ranks"], g["month_ci"], g["window"]
+flood_ranks, month_ci, window = g["flood_ranks"], g["block_ci"], g["window"]
 HGB, GroupKFold, roc_auc_score, log_loss = g["HistGradientBoostingClassifier"], g["GroupKFold"], g["roc_auc_score"], g["log_loss"]
 print("\n" + "=" * 100)
 

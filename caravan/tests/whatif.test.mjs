@@ -1,7 +1,8 @@
 // node tests/whatif.test.mjs : checks site/whatif.js against the Python pipeline on real cached Open-Meteo responses.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { plan, requestUrl, inputsFrom, makeModel, features, percentile, levelOf, findBasin } from "../site/whatif.js";
+import { plan, requestUrl, inputsFrom, makeModel, features, percentile, levelOf, findBasin, findBasins,
+         cellKey, cellPoints, localUrl, rain7From, rainShare } from "../site/whatif.js";
 
 const site = JSON.parse(readFileSync(new URL("../site/data/basins.json", import.meta.url)));
 const model = makeModel(JSON.parse(readFileSync(new URL("../site/data/model.json", import.meta.url))));
@@ -40,12 +41,31 @@ check(`levels agree (${cases.length - levelDiff}/${cases.length})`, () => assert
 check("missing values are errors, not zero rain", () => {
   const c = cases[0], bad = structuredClone(c.response);
   bad[0].daily.precipitation_sum[5] = null;
-  assert.throws(() => inputsFrom(bad, { source: "era5", start: c.start, end: c.end }), /no rain value/);
+  assert.throws(() => inputsFrom(bad, { source: "era5", start: c.start, end: c.end }), /tidak ada nilai hujan/);
 });
 check("point to basin lookup", () => {
   assert.equal(findBasin(geo, 106.85, -6.2)?.id, 5060008510);    // Jakarta
   assert.equal(findBasin(geo, 110.0, -5.0), null);                 // the middle of the Java Sea
   assert.equal(findBasin(geo, 101.7, 3.1), null);                  // Kuala Lumpur, outside Indonesia
+  assert.ok(findBasins(geo, 106.85, -6.2).some(h => h.id === 5060008510));   // every unit that holds the point (units nest)
+  assert.deepEqual(findBasins(geo, 110.0, -5.0), []);
+});
+check("local rain: cell, sample points, request and share of days", () => {
+  const cells = JSON.parse(readFileSync(new URL("../site/data/cells.json", import.meta.url)));
+  assert.equal(cellKey(-6.2, 106.85), "-25,427");                  // the Jakarta cell, centred on -6.25, 106.75
+  const pts = cellPoints(-6.2, 106.85);
+  assert.equal(pts.length, 9);
+  assert.deepEqual(pts[4], [-6.25, 106.75]);
+  assert.ok(pts.every(([la, lo]) => cellKey(la, lo) === "-25,427"));
+  assert.match(localUrl(pts, plan("2007-02-02", "2026-11-14")),
+    /archive-api.*cell_selection=nearest&start_date=2007-01-27&end_date=2007-02-02&models=era5$/);
+  assert.equal(rain7From([{ daily: { precipitation_sum: [1, 2, 3, 4, 5, 6, 7] } }, { daily: { precipitation_sum: [0, 0, 0, 0, 0, 0, 0] } }]), 14);
+  assert.throws(() => rain7From([{ daily: { precipitation_sum: [1, 2, null, 4, 5, 6, 7] } }]), /tidak lengkap/);
+  const q = cells.cells["-25,427"], k = cells.levels.indexOf(0.99);
+  assert.ok(Math.abs(rainShare(cells, "-25,427", q[k] / 10) - 0.99) < 1e-9);
+  assert.equal(rainShare(cells, "-25,427", 0), 0);
+  assert.equal(rainShare(cells, "-25,427", 9999), 1);
+  assert.equal(rainShare(cells, "0,0", 10), null);                 // no such cell
 });
 console.log(failures ? `${failures} failing` : "all passed");
 process.exit(failures ? 1 : 0);

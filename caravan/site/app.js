@@ -1,38 +1,50 @@
-import { plan, requestUrl, inputsFrom, makeModel, features, percentile, levelOf, wetnessPct, findBasin, addDays } from "./whatif.js";
+import { plan, requestUrl, inputsFrom, makeModel, features, percentile, levelOf, wetnessPct, findBasins, addDays,
+         cellKey, cellPoints, localUrl, rain7From, rainShare } from "./whatif.js";
 
 const $ = id => document.getElementById(id);
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
-const nf = new Intl.NumberFormat("en", { maximumFractionDigits: 0 });
+const nf = new Intl.NumberFormat("id", { maximumFractionDigits: 0 });
+const f3 = v => v.toLocaleString("id", { minimumFractionDigits: 3, maximumFractionDigits: 3 });
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-const today = () => new Date().toISOString().slice(0, 10);
-const pctTxt = v => (v * 100).toFixed(v >= 0.995 && v < 1 ? 1 : 0) + "%";
+// the visitor's own date: toISOString() alone is the UTC date, a day behind before 07:00 WIB
+const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+const pctTxt = v => { const d = v >= 0.995 && v < 1 ? 1 : 0; return v.toLocaleString("id", { style: "percent", minimumFractionDigits: d, maximumFractionDigits: d }); };
+// level and island names are keys in the data; only what is shown is translated
 const LV_COLOR = { "Very high": "--vhigh", "High": "--high", "Elevated": "--elevated", "Typical": "--typical" };
+const LV_NAME = { "Very high": "Sangat tinggi", "High": "Tinggi", "Elevated": "Agak tinggi", "Typical": "Biasa" };
+const ISLAND = { "Sumatra": "Sumatera", "Java": "Jawa", "Bali & Nusa Tenggara": "Bali dan Nusa Tenggara" };
 
-const [site, modelJson, geo] = await Promise.all(["data/basins.json", "data/model.json", "data/basins.geojson"].map(f => fetch(f).then(r => r.json())));
+const [site, modelJson, geo, cells] = await Promise.all(["data/basins.json", "data/model.json", "data/basins.geojson", "data/cells.json"].map(f => fetch(f).then(r => r.json())));
 const model = makeModel(modelJson), B = new Map(site.basins.map(b => [b.id, b]));
-const name = b => b.city ? `${b.city} area · ${b.island}` : `${b.province} · ${b.island}`;
+const island = b => ISLAND[b.island] || b.island;
+const name = b => b.city ? `sekitar ${b.city} · ${island(b)}` : `${b.province} · ${island(b)}`;
+const areaOf = b => 10 ** b.stat[0];                       // stat[0] is log10 of the unit's area in km2
 
 // ---------- notes ----------
-const model_row = site.results.find(r => r.method === "model");
+const R = Object.fromEntries(site.results.map(r => [r.method, r]));
+const [P1, P2] = [...new Set(site.news.map(r => r.period))];
+const N = (period, method) => site.news.find(r => r.period === period && r.method === method);
+const span = p => p.replace("-", "–");
+const areas = site.basins.map(areaOf).sort((a, c) => a - c), medianArea = Math.round(areas[areas.length >> 1] / 100) * 100;
+const tested = site.basins.filter(b => b.tested).length;
 [
-  `The model is a gradient-boosted classifier trained on ${nf.format(site.n_train_floods)} days when satellites mapped a river flood somewhere outside Indonesia. It reads rain over the last 7 and 30 days and topsoil moisture, each scaled to the basin's own 1999–2026 record, plus basin size and climate.`,
-  `Tested on Indonesia, which it never saw: the 416 days satellites mapped floods in these basins ranked, on average, above ${Math.round(model_row["mean rank"] * 100)}% of ordinary days, and ${pctTxt(model_row["top 5%"])} fell in their basin's top 5%. Most of the skill comes from how wet the basin already is.`,
-  `Weather is averaged over up to nine points inside the basin. Dates more than five days ago use ERA5 reanalysis, the data family the model learned from; recent and future dates use the ECMWF IFS forecast. Checked against the training data, live inputs gave the same level ${pctTxt(site.agreement.era5)} of the time with ERA5 and ${pctTxt(site.agreement.ifs)} with IFS.`,
-  "It rates the whole basin (median size 5,500 km²), not a street. It knows nothing about drains, dams, tides or river size, and it is not a forecast of where water will go.",
-  "It ranks how flood-prone conditions are; it is not a probability and not a warning. Mapped floods after 2016 are not in the Indonesian test data, so recent results are unverified model output.",
-  (() => {
-    const tested = site.basins.filter(b => b.tested).length, extra = site.basins.length - tested;
-    return `Covers ${site.basins.length} of Indonesia's 231 level-6 river basins. The ${tested} where satellites mapped floods between 2002 and 2016 were used to test the model; the other ${extra} have no mapped floods to test against and use the same method. Each basin's reference record (1999–2021) comes from the Open-Meteo archive, the same source as the live weather.`;
-  })(),
+  `Model ini adalah pengklasifikasi gradient boosting yang dilatih dengan ${nf.format(site.n_train_floods)} hari ketika satelit memetakan banjir sungai di luar Indonesia. Masukannya hujan 7 dan 30 hari terakhir serta kelembapan tanah lapisan atas, masing-masing dibandingkan dengan catatan unit itu sendiri, ditambah luas dan iklim unit.`,
+  `Model diuji dua kali di Indonesia, yang tidak pernah dilihatnya saat pelatihan. Pada 416 hari banjir yang terpetakan satelit, hari banjir rata-rata berperingkat di atas ${pctTxt(R.model["mean rank"])} hari lain di unitnya, dan ${pctTxt(R.model["top 5%"])} masuk 5% teratas unitnya. Pada banjir yang diberitakan media (Groundsource), ROC AUC dalam unit adalah ${f3(N(P1, "model").auc)} untuk ${nf.format(N(P1, "model").flood_days)} hari banjir tahun ${span(P1)} dan ${f3(N(P2, "model").auc)} untuk ${nf.format(N(P2, "model").flood_days)} hari banjir tahun ${span(P2)}; nilai 0,5 setara tebakan acak.`,
+  `Sebagian dari kemampuan itu berasal dari musim. Skor yang hanya tahu tanggal mencapai ${f3(R["calendar only"]["mean rank"])} pada uji satelit, sedangkan model ${f3(R.model["mean rank"])}; pada uji berita skor itu hanya ${f3(N(P1, "calendar only").auc)} dan ${f3(N(P2, "calendar only").auc)}. Di Indonesia, tiga sinyal masukan yang dijumlahkan begitu saja, tanpa pelatihan, mendapat skor yang sama dengan model terlatih (${f3(R["sum of the three signals"]["mean rank"])}, ${f3(N(P1, "sum of the three signals").auc)} dan ${f3(N(P2, "sum of the three signals").auc)}).`,
+  `Baris "hujan 7 hari di sekitar titik ini" melihat sel grid ERA5 28 km di titik yang dipilih, karena rata-rata sebuah unit yang luas bisa menyembunyikan hujan lokal. Dalam uji pada banjir yang diberitakan, hujan lokal saja tidak memeringkat hari banjir lebih baik daripada skor unit (${f3(site.local_test[P1].cell)} berbanding ${f3(site.local_test[P1].unit)} pada ${span(P1)}, dan ${f3(site.local_test[P2].cell)} berbanding ${f3(site.local_test[P2].unit)} pada ${span(P2)}). Karena itu tingkat kerawanan tetap berasal dari unit, dan hujan lokal ditampilkan sebagai keterangan tambahan.`,
+  `Cuaca unit dirata-ratakan dari paling banyak sembilan titik di dalamnya. Untuk tanggal yang lebih dari lima hari lalu dipakai reanalisis ERA5, keluarga data yang dipelajari model; untuk tanggal terbaru dan mendatang dipakai prakiraan ECMWF IFS. Dibandingkan dengan data uji, masukan ini memberi tingkat yang sama pada ${pctTxt(site.agreement.era5)} hari dengan ERA5 dan ${pctTxt(site.agreement.ifs)} dengan IFS. Kemampuan untuk tanggal sampai sembilan hari ke depan belum pernah diuji.`,
+  `Yang dinilai adalah seluruh unit (median luas ${nf.format(medianArea)} km²), bukan satu jalan. Model tidak tahu apa-apa tentang drainase, bendungan, pasang laut atau ukuran sungai, dan bukan prakiraan ke mana air akan mengalir.`,
+  `Hasilnya adalah peringkat seberapa rawan banjir suatu kondisi, bukan peluang dan bukan peringatan. Tingkat Biasa bukan berarti aman: ${pctTxt(site.typical_share)} hari banjir yang terpetakan satelit terjadi pada hari bertingkat Biasa. Dalam keadaan darurat, ikuti BMKG dan BNPB.`,
+  `Mencakup ${site.basins.length} dari 231 unit hidrologi di Indonesia. Sebanyak ${tested} unit yang banjirnya terpetakan satelit antara 2002 dan 2016 dipakai untuk menguji model; ${site.basins.length - tested} unit lainnya tidak punya banjir terpetakan untuk pengujian dan memakai cara yang sama. Catatan acuan tiap unit (1999–2021) berasal dari arsip Open-Meteo, sumber yang sama dengan cuaca langsung.`,
 ].forEach(t => $("notes").append(el("li", t)));
 
 // ---------- map ----------
 const map = L.map("map", { zoomSnap: 0.5, minZoom: 4 }).fitBounds([[-11, 95], [6, 141]]);
-L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 12, attribution: "© OpenStreetMap contributors" }).addTo(map);
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 12, attribution: "© kontributor OpenStreetMap" }).addTo(map);
 const styleOf = f => ({ color: f.properties.ok ? css("--basin") : css("--off"), weight: 1, fillOpacity: f.properties.ok ? 0.18 : 0.12, fillColor: f.properties.ok ? css("--basin") : css("--off") });
 const layers = new Map();
 L.geoJSON(geo, { style: styleOf, onEachFeature: (f, layer) => layers.set(f.properties.id, layer) }).addTo(map);
-let marker = null, selected = null;
+let marker = null, selected = null, point = null;
 map.on("click", e => choose(e.latlng.lat, e.latlng.lng));
 
 // ---------- controls ----------
@@ -40,7 +52,7 @@ const dateInput = $("date");
 dateInput.min = "1950-02-01"; dateInput.max = addDays(today(), 9); dateInput.value = today();
 const hint = () => {
   const p = plan(dateInput.value, today());
-  $("source-hint").textContent = !p ? "Pick a date up to nine days ahead." : p.source === "era5" ? "Weather: ERA5 reanalysis" : "Weather: ECMWF IFS forecast and analysis";
+  $("source-hint").textContent = !p ? "Pilih tanggal paling jauh sembilan hari ke depan." : p.source === "era5" ? "Cuaca: reanalisis ERA5" : "Cuaca: prakiraan dan analisis ECMWF IFS";
 };
 dateInput.addEventListener("change", () => { hint(); if (selected) run(); });
 $("today").addEventListener("click", () => { dateInput.value = today(); hint(); if (selected) run(); });
@@ -53,7 +65,7 @@ $("q").addEventListener("input", e => {
   if (q.length < 3) { $("results").hidden = true; return; }
   searchTimer = setTimeout(async () => {
     try {
-      const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=8&language=en&countryCode=ID`).then(r => r.json());
+      const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=8&language=id&countryCode=ID`).then(r => r.json());
       const list = $("results"); list.replaceChildren();
       (r.results || []).forEach(x => {
         const b = el("button", [x.name, x.admin2, x.admin1].filter(Boolean).join(", ")); b.type = "button";
@@ -69,14 +81,16 @@ $("q").addEventListener("input", e => {
 function choose(lat, lon) {
   if (marker) marker.remove();
   marker = L.circleMarker([lat, lon], { radius: 6, color: css("--accent"), weight: 2, fillOpacity: 0.9 }).addTo(map);
-  const hit = findBasin(geo, lon, lat);
+  const hits = findBasins(geo, lon, lat);
   if (selected && layers.get(selected.id)) layers.get(selected.id).setStyle({ weight: 1 });
   selected = null;
   const P = $("panel"); P.replaceChildren();
-  if (!hit) return P.append(el("p", "That point is outside the mapped Indonesian river basins. Try a point on land in Indonesia.", "sub"));
-  if (!hit.ok) return P.append(el("p", "This basin is not available yet: its weather history is still being computed. Blue basins work now.", "sub"));
-  selected = B.get(hit.id);
-  layers.get(hit.id)?.setStyle({ weight: 3 });
+  if (!hits.length) return P.append(el("p", "Titik itu berada di luar unit hidrologi Indonesia yang dipetakan. Coba pilih titik di daratan Indonesia.", "sub"));
+  // units nest (each includes everything upstream): take the smallest one that holds the point
+  const ready = hits.filter(h => h.ok && B.has(h.id)).map(h => B.get(h.id)).sort((a, c) => a.stat[0] - c.stat[0]);
+  if (!ready.length) return P.append(el("p", "Unit ini belum tersedia: riwayat cuacanya belum dihitung. Unit berwarna biru sudah bisa dipakai.", "sub"));
+  selected = ready[0]; point = { lat, lon };
+  layers.get(selected.id)?.setStyle({ weight: 3 });
   history.replaceState(null, "", `?lat=${lat.toFixed(3)}&lon=${lon.toFixed(3)}&date=${dateInput.value}`);
   run();
 }
@@ -85,22 +99,22 @@ let runId = 0;
 async function run() {
   const b = selected, date = dateInput.value, p = plan(date, today()), id = ++runId;
   const P = $("panel"); P.replaceChildren(el("div", name(b), "place"));
-  if (!p) return P.append(el("p", "Pick a date no more than nine days ahead.", "error"));
-  const loading = el("p", null, "sub"); loading.append(el("span", null, "spinner"), document.createTextNode(`Fetching 30 days of weather for ${b.points.length} points in this basin…`));
+  if (!p) return P.append(el("p", "Pilih tanggal paling jauh sembilan hari ke depan.", "error"));
+  const loading = el("p", null, "sub"); loading.append(el("span", null, "spinner"), document.createTextNode(`Mengambil data cuaca 30 hari untuk ${b.points.length} titik di unit ini…`));
   P.append(loading);
   let x;
   try {
     const r = await fetch(requestUrl(b.points, p));
-    if (r.status === 429) throw new Error("Open-Meteo's free limit was reached for your connection. Try again in a minute.");
-    if (!r.ok) throw new Error(`The weather service answered ${r.status}. Try again shortly.`);
+    if (r.status === 429) throw new Error("Batas pemakaian gratis Open-Meteo untuk koneksi Anda sudah tercapai. Coba lagi sebentar lagi.");
+    if (!r.ok) throw new Error(`Layanan cuaca menjawab ${r.status}. Coba lagi sebentar lagi.`);
     x = inputsFrom(await r.json(), p);
   } catch (e) {
-    if (id === runId) { loading.remove(); P.append(el("p", e.message || "Could not reach the weather service.", "error")); }
+    if (id === runId) { loading.remove(); P.append(el("p", e.message || "Layanan cuaca tidak dapat dihubungi.", "error")); }
     return;
   }
   if (id !== runId) return;
   loading.remove();
-  render(b, p, x);
+  localRain(b, p, id, render(b, p, x));
 }
 
 function result(b, rain7, rain30, soil) {
@@ -108,38 +122,57 @@ function result(b, rain7, rain30, soil) {
   return { pct, level: levelOf(site.levels, pct) };
 }
 
+// Rain on the 0.25-degree cell at the chosen point, next to the unit's level. It never blocks or replaces that level.
+async function localRain(b, p, id, { slot, level }) {
+  const key = cellKey(point.lat, point.lon);
+  if (!cells.cells[key]) return;                           // sea, or a cell with no record
+  try {
+    const r = await fetch(localUrl(cellPoints(point.lat, point.lon), p));
+    if (!r.ok) return;
+    const mm = rain7From(await r.json()), share = rainShare(cells, key, mm);
+    if (id !== runId) return;
+    slot.textContent = `Hujan 7 hari di sekitar titik ini (sel 28 km): ${nf.format(mm)} mm, lebih tinggi daripada ${share >= 1 ? "hari mana pun" : pctTxt(share) + " hari"} di sel ini (${cells.record_years}).`
+      + (share >= 0.95 && (level === "Typical" || level === "Elevated")
+        ? ` Hujan di titik ini jauh di atas normalnya walaupun rata-rata unit tidak. Unit ini luas (${nf.format(areaOf(b))} km²), jadi banjir lokal tetap mungkin terjadi.` : "");
+  } catch { /* the unit's result stands on its own */ }
+}
+
 function render(b, p, x) {
   const P = $("panel");
   const out = el("div"); out.style.display = "grid"; out.style.gap = "0.35rem";
   const lv = el("div", null, "level"), dot = el("span", null, "dot"), lvt = el("span");
   lv.append(dot, lvt);
-  const fig = el("div", null, "figure"), sentence = el("p", null, "sub"), reach = el("p", null, "note");
-  out.append(lv, fig, sentence, reach);
+  const fig = el("div", null, "figure"), sentence = el("p", null, "sub"), reach = el("p", null, "note"), slot = el("p", null, "sub");
+  out.append(lv, fig, sentence, reach, slot);
   const show = (rain7, rain30, soil) => {
     const { pct, level } = result(b, rain7, rain30, soil);
-    lvt.textContent = level; dot.style.background = `var(${LV_COLOR[level]})`;
-    fig.replaceChildren(document.createTextNode(pctTxt(pct)), el("small", " of days"));
+    lvt.textContent = LV_NAME[level]; dot.style.background = `var(${LV_COLOR[level]})`;
+    fig.replaceChildren(document.createTextNode(pctTxt(pct)), el("small", " dari semua hari"));
     const yrs = b.record_years || "1999–2026";
-    sentence.textContent = pct >= 1 ? `More flood-prone than any day in this basin's ${yrs} record.`
-      : `More flood-prone than ${pctTxt(pct)} of days in this basin's ${yrs} record.`;
-    reach.textContent = level === "Typical" ? "Most days look like this." : `Indonesia's satellite-mapped flood days reached ${level.toLowerCase()} or above ${pctTxt(site.reach[level])} of the time in testing.`;
+    sentence.textContent = pct >= 1 ? `Lebih rawan banjir daripada hari mana pun dalam catatan unit ini tahun ${yrs}.`
+      : `Lebih rawan banjir daripada ${pctTxt(pct)} hari dalam catatan unit ini tahun ${yrs}.`;
+    reach.textContent = level === "Typical"
+      ? `Sebagian besar hari seperti ini, tetapi tingkat Biasa bukan berarti aman: ${pctTxt(site.typical_share)} hari banjir yang terpetakan satelit terjadi pada hari bertingkat Biasa.`
+      : `Dalam pengujian, ${pctTxt(site.reach[level])} hari banjir yang terpetakan satelit di Indonesia mencapai tingkat ${LV_NAME[level]} atau lebih.`;
+    return level;
   };
-  show(x.rain7, x.rain30, x.soil);
+  const level = show(x.rain7, x.rain30, x.soil);
 
   const facts = el("dl", null, "facts");
   const fact = (k, v) => facts.append(el("dt", k), el("dd", v));
-  fact("Rain, last 7 days", `${nf.format(x.rain7)} mm`);
-  fact("Rain, last 30 days", `${nf.format(x.rain30)} mm`);
-  fact("Topsoil wetness", `${nf.format(wetnessPct(b, x.soil))}% of this basin's range`);
-  fact("Weather", `${p.source === "era5" ? "ERA5 reanalysis" : "ECMWF IFS"} · ${b.points.length} points`);
-  fact("Window", `${p.start} to ${p.end}`);
+  fact("Hujan 7 hari terakhir", `${nf.format(x.rain7)} mm`);
+  fact("Hujan 30 hari terakhir", `${nf.format(x.rain30)} mm`);
+  fact("Kebasahan tanah lapisan atas", `${nf.format(wetnessPct(b, x.soil))}% dari rentang unit ini`);
+  fact("Luas unit", `${nf.format(areaOf(b))} km²`);
+  fact("Cuaca", `${p.source === "era5" ? "Reanalisis ERA5" : "ECMWF IFS"} · ${b.points.length} titik`);
+  fact("Rentang waktu", `${p.start} sampai ${p.end}`);
 
-  const cv = el("canvas"); cv.id = "rain"; cv.setAttribute("aria-label", "Daily rain over the 30 days, last 7 days highlighted");
-  const cap = el("p", "Daily rain, basin average; the last 7 days in darker blue.", "note");
+  const cv = el("canvas"); cv.id = "rain"; cv.setAttribute("aria-label", "Hujan harian selama 30 hari; 7 hari terakhir ditandai");
+  const cap = el("p", "Hujan harian, rata-rata unit; 7 hari terakhir berwarna lebih gelap.", "note");
 
-  const adjust = el("details"), sum = el("summary", "Adjust this scenario");
+  const adjust = el("details"), sum = el("summary", "Ubah skenario ini");
   adjust.append(sum);
-  const sliders = [["Rain, last 7 days", "mm", x.rain7, Math.max(b.r7_max, x.rain7)], ["Rain, last 30 days", "mm", x.rain30, Math.max(b.r30_max, x.rain30)], ["Topsoil wetness", "%", wetnessPct(b, x.soil), 100]]
+  const sliders = [["Hujan 7 hari terakhir", "mm", x.rain7, Math.max(b.r7_max, x.rain7)], ["Hujan 30 hari terakhir", "mm", x.rain30, Math.max(b.r30_max, x.rain30)], ["Kebasahan tanah lapisan atas", "%", wetnessPct(b, x.soil), 100]]
     .map(([label, unit, v, max]) => {
       const box = el("div", null, "slider"), top = el("div", null, "top"), out = el("output"), s = el("input");
       s.type = "range"; s.min = 0; s.max = String(Math.ceil(max)); s.step = 1; s.value = String(Math.round(v));
@@ -157,6 +190,7 @@ function render(b, p, x) {
 
   P.append(out, facts, cv, cap, adjust);
   drawRain(cv, x);
+  return { slot, level };
 }
 
 function drawRain(cv, x) {
@@ -180,5 +214,5 @@ function drawRain(cv, x) {
 const qs = new URLSearchParams(location.search);
 if (qs.get("date")) { dateInput.value = qs.get("date"); hint(); }
 if (qs.get("lat") && qs.get("lon")) choose(+qs.get("lat"), +qs.get("lon"));
-else $("panel").append(el("div", "Pick a river basin", "place"),
-  el("p", "Click a blue basin on the map, or search a place above. The result shows how flood-prone that basin is on the chosen date compared with every day in its own reference record.", "sub"));
+else $("panel").append(el("div", "Pilih sebuah unit", "place"),
+  el("p", "Klik sebuah unit berwarna biru pada peta, atau cari sebuah tempat di atas. Hasilnya menunjukkan seberapa rawan banjir unit itu pada tanggal yang dipilih dibandingkan dengan setiap hari dalam catatan acuannya sendiri.", "sub"));

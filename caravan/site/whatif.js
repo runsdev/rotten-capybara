@@ -30,17 +30,17 @@ export function inputsFrom(json, p) {
   const locs = Array.isArray(json) ? json : [json];
   const days = locs[0]?.daily?.time || [];
   if (days.length !== WINDOW || days[0] !== p.start || days[WINDOW - 1] !== p.end)
-    throw new Error(`expected ${WINDOW} days ${p.start} to ${p.end}, got ${days.length}`);
+    throw new Error(`data cuaca seharusnya ${WINDOW} hari, ${p.start} sampai ${p.end}, tetapi yang diterima ${days.length} hari`);
   const rain = new Array(WINDOW).fill(0), soil = new Array(WINDOW).fill(0), n = locs.length;
   for (const L of locs) {
     const r = L.daily.precipitation_sum, h = L.hourly.soil_moisture_0_to_7cm;
-    if (r.length !== WINDOW || h.length !== WINDOW * 24) throw new Error("incomplete weather series");
+    if (r.length !== WINDOW || h.length !== WINDOW * 24) throw new Error("data cuaca tidak lengkap");
     for (let d = 0; d < WINDOW; d++) {
-      if (r[d] == null) throw new Error(`no rain value for ${days[d]}`);
+      if (r[d] == null) throw new Error(`tidak ada nilai hujan untuk ${days[d]}`);
       let s = 0;
       for (let k = 0; k < 24; k++) {
         const v = h[d * 24 + k];
-        if (v == null) throw new Error(`no soil moisture value for ${days[d]}`);
+        if (v == null) throw new Error(`tidak ada nilai kelembapan tanah untuk ${days[d]}`);
         s += v;
       }
       rain[d] += r[d] / n;
@@ -91,10 +91,44 @@ function inRing(ring, x, y) {
   return inside;
 }
 const inPolygon = (rings, x, y) => inRing(rings[0], x, y) && !rings.slice(1).some(r => inRing(r, x, y));
-export function findBasin(geojson, lon, lat) {
-  for (const f of geojson.features) {
-    const g = f.geometry, polys = g.type === "Polygon" ? [g.coordinates] : g.coordinates;
-    if (polys.some(rings => inPolygon(rings, lon, lat))) return f.properties;
+const holds = (f, lon, lat) => (f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.coordinates).some(rings => inPolygon(rings, lon, lat));
+export const findBasin = (geojson, lon, lat) => geojson.features.find(f => holds(f, lon, lat))?.properties ?? null;
+// Every unit that holds the point: a unit includes everything upstream of it, so units on one river are nested.
+export const findBasins = (geojson, lon, lat) => geojson.features.filter(f => holds(f, lon, lat)).map(f => f.properties);
+
+// ---------- local rain: the 0.25-degree ERA5 cell at the chosen point (site/data/cells.json) ----------
+export const cellKey = (lat, lon) => `${Math.round(lat * 4)},${Math.round(lon * 4)}`;
+
+// Nine points across the cell, so the 9 km IFS grid is averaged over it; on ERA5 all nine fall in the same cell.
+export function cellPoints(lat, lon) {
+  const la = Math.round(lat * 4) / 4, lo = Math.round(lon * 4) / 4, d = [-0.083, 0, 0.083];
+  return d.flatMap(a => d.map(b => [+(la + a).toFixed(3), +(lo + b).toFixed(3)]));
+}
+
+// Only the last 7 days of the unit's window are needed. cell_selection=nearest keeps Open-Meteo on the grid cell the
+// stored quantiles were built from (its default may move a coastal point to a neighbouring land cell).
+export function localUrl(points, p) {
+  const q = `latitude=${points.map(x => x[0]).join(",")}&longitude=${points.map(x => x[1]).join(",")}` +
+    `&daily=precipitation_sum&timezone=UTC&cell_selection=nearest&start_date=${addDays(p.end, -6)}&end_date=${p.end}`;
+  return p.source === "era5"
+    ? `https://archive-api.open-meteo.com/v1/archive?${q}&models=era5`
+    : `https://api.open-meteo.com/v1/forecast?${q}&models=ecmwf_ifs`;
+}
+
+// Rain over the 7 days, averaged over the points. A gap is an error, never zero rain.
+export function rain7From(json) {
+  const locs = Array.isArray(json) ? json : [json];
+  let sum = 0;
+  for (const L of locs) {
+    const r = L.daily?.precipitation_sum || [];
+    if (r.length !== 7 || r.some(v => v == null)) throw new Error("data hujan lokal tidak lengkap");
+    sum += r.reduce((x, y) => x + y, 0);
   }
-  return null;
+  return sum / locs.length;
+}
+
+// Share of the cell's days with no more 7-day rain than this; null where the cell has no record (sea).
+export function rainShare(cells, key, mm) {
+  const q = cells.cells[key];
+  return q ? percentile({ record: q }, cells.levels, mm * 10) : null;   // stored in 0.1 mm
 }

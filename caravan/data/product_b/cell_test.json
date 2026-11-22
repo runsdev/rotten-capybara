@@ -1,0 +1,187 @@
+{
+ "scale": {
+  "reference": "unit: the notebook's model",
+  "2002-2016": {
+   "unit: the notebook's model": {
+    "auc": 0.795,
+    "flood_cell_days": 14676
+   },
+   "unit: sum of the three signals": {
+    "auc": 0.795,
+    "flood_cell_days": 14676,
+    "minus_reference": -0.001,
+    "lo": -0.004,
+    "hi": 0.002
+   },
+   "cell: calendar only": {
+    "auc": 0.66,
+    "flood_cell_days": 14676,
+    "minus_reference": -0.135,
+    "lo": -0.178,
+    "hi": -0.097
+   },
+   "cell: rain 7 + 30 days": {
+    "auc": 0.789,
+    "flood_cell_days": 14676,
+    "minus_reference": -0.007,
+    "lo": -0.013,
+    "hi": 0.001
+   },
+   "cell: rain 7 + 30 days, unit soil": {
+    "auc": 0.794,
+    "flood_cell_days": 14676,
+    "minus_reference": -0.001,
+    "lo": -0.007,
+    "hi": 0.006
+   },
+   "cell: rain 1 + 3 + 7 + 30 days": {
+    "auc": 0.789,
+    "flood_cell_days": 14676,
+    "minus_reference": -0.007,
+    "lo": -0.018,
+    "hi": 0.006
+   },
+   "cell: rain 1 + 3 + 7 + 30 days, unit soil": {
+    "auc": 0.791,
+    "flood_cell_days": 14676,
+    "minus_reference": -0.004,
+    "lo": -0.015,
+    "hi": 0.008
+   },
+   "cell rain 7 + 30 days + unit's three signals": {
+    "auc": 0.798,
+    "flood_cell_days": 14676,
+    "minus_reference": 0.003,
+    "lo": -0.001,
+    "hi": 0.007
+   },
+   "cell: the notebook's model fed local rain": {
+    "auc": 0.794,
+    "flood_cell_days": 14676,
+    "minus_reference": -0.001,
+    "lo": -0.006,
+    "hi": 0.004
+   }
+  },
+  "2017-2026": {
+   "unit: the notebook's model": {
+    "auc": 0.757,
+    "flood_cell_days": 118244
+   },
+   "unit: sum of the three signals": {
+    "auc": 0.758,
+    "flood_cell_days": 118244,
+    "minus_reference": 0.0,
+    "lo": -0.001,
+    "hi": 0.002
+   },
+   "cell: calendar only": {
+    "auc": 0.654,
+    "flood_cell_days": 118244,
+    "minus_reference": -0.103,
+    "lo": -0.136,
+    "hi": -0.071
+   },
+   "cell: rain 7 + 30 days": {
+    "auc": 0.753,
+    "flood_cell_days": 118244,
+    "minus_reference": -0.005,
+    "lo": -0.008,
+    "hi": -0.001
+   },
+   "cell: rain 7 + 30 days, unit soil": {
+    "auc": 0.757,
+    "flood_cell_days": 118244,
+    "minus_reference": -0.001,
+    "lo": -0.004,
+    "hi": 0.003
+   },
+   "cell: rain 1 + 3 + 7 + 30 days": {
+    "auc": 0.749,
+    "flood_cell_days": 118244,
+    "minus_reference": -0.008,
+    "lo": -0.015,
+    "hi": -0.0
+   },
+   "cell: rain 1 + 3 + 7 + 30 days, unit soil": {
+    "auc": 0.751,
+    "flood_cell_days": 118244,
+    "minus_reference": -0.006,
+    "lo": -0.013,
+    "hi": 0.001
+   },
+   "cell rain 7 + 30 days + unit's three signals": {
+    "auc": 0.761,
+    "flood_cell_days": 118244,
+    "minus_reference": 0.004,
+    "lo": 0.002,
+    "hi": 0.006
+   },
+   "cell: the notebook's model fed local rain": {
+    "auc": 0.755,
+    "flood_cell_days": 118244,
+    "minus_reference": -0.002,
+    "lo": -0.005,
+    "hi": 0.001
+   }
+  }
+ },
+ "learning": {
+  "reference": "unit: sum of the three signals",
+  "2002-2016": {
+   "unit: sum of the three signals": {
+    "auc": 0.795,
+    "flood_cell_days": 14676
+   },
+   "unit: the notebook's model": {
+    "auc": 0.795,
+    "flood_cell_days": 14676,
+    "minus_reference": 0.001,
+    "lo": -0.002,
+    "hi": 0.004
+   },
+   "cell rain 7 + 30 days + unit's three signals": {
+    "auc": 0.798,
+    "flood_cell_days": 14676,
+    "minus_reference": 0.004,
+    "lo": 0.001,
+    "hi": 0.007
+   },
+   "cell: model trained on news floods": {
+    "auc": 0.806,
+    "flood_cell_days": 14676,
+    "minus_reference": 0.012,
+    "lo": 0.007,
+    "hi": 0.017
+   }
+  },
+  "2017-2026": {
+   "unit: sum of the three signals": {
+    "auc": 0.758,
+    "flood_cell_days": 118244
+   },
+   "unit: the notebook's model": {
+    "auc": 0.757,
+    "flood_cell_days": 118244,
+    "minus_reference": -0.0,
+    "lo": -0.002,
+    "hi": 0.001
+   },
+   "cell rain 7 + 30 days + unit's three signals": {
+    "auc": 0.761,
+    "flood_cell_days": 118244,
+    "minus_reference": 0.003,
+    "lo": 0.002,
+    "hi": 0.005
+   },
+   "cell: model trained on news floods": {
+    "auc": 0.763,
+    "flood_cell_days": 118244,
+    "minus_reference": 0.005,
+    "lo": 0.002,
+    "hi": 0.007
+   }
+  }
+ },
+ "cells_in_tested_units_with_news_floods": 1257
+}

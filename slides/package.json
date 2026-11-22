@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "description": "Builds the competition slide deck: node build.js",
+  "dependencies": {
+    "pptxgenjs": "^3.12.0"
+  }
+}

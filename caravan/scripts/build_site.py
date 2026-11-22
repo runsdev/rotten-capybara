@@ -45,7 +45,7 @@ for tid, mem in cat["members"].items():
 
 site_meta = {"record_quantiles": meta["record_quantiles"], "levels": meta["levels"], "reach": meta["reach"],
              "results": meta["results"], "paired": meta.get("paired", {}), "n_train_floods": meta["n_train_floods"],
-             "record_years": meta["dates"], "agreement": {"era5": 0.85, "ifs": 0.82}, "basins": basins}
+             "record_years": meta["dates"], "agreement": {"era5": 0.85, "ifs": 0.82}, "basins": basins}   # then: scripts/site_summary.py
 json.dump(site_meta, open(OUT / "basins.json", "w"), separators=(",", ":"))
 json.dump({"type": "FeatureCollection", "features": features}, open(OUT / "basins.geojson", "w"), separators=(",", ":"))
 Path(OUT / "model.json").write_text(Path("data/product_b/whatif_model.json").read_text())
