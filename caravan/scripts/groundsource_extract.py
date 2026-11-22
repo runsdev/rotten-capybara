@@ -53,7 +53,8 @@ for batch in pf.iter_batches(batch_size=200_000, columns=["geometry", "start_dat
     rows.append(pd.DataFrame({"basin": ids[bi], "start": pd.to_datetime(df.start_date.values[ev]),
                               "end": pd.to_datetime(df.end_date.values[ev]), "area_km2": df.area_km2.values[ev]}))
 ev = pd.concat(rows, ignore_index=True)
-print(f"{n_total:,} events worldwide, {n_idn:,} with their point in Indonesia, {len(ev):,} in the test basins")
+print(f"{n_total:,} events worldwide, {n_idn:,} with their point in Indonesia, {len(ev):,} event-basin pairs in the test basins "
+      "(basins include everything upstream, so one event can lie in several)")
 
 length = (ev.end - ev.start).dt.days + 1
 assert (length >= 1).all(), "event ends before it starts"

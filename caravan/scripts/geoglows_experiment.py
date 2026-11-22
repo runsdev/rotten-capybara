@@ -28,7 +28,7 @@ dates, T, basin_ids, touch_idn = g["dates"], g["T"], g["basin_ids"], g["touch_id
 features, training_rows, PARAMS, MONO, model = g["features"], g["training_rows"], g["PARAMS"], g["MONO"], g["model"]
 EI, ET, ranks, flood_day_ranks, paired = g["EI"], g["ET"], g["ranks"], g["flood_day_ranks"], g["paired"]
 IDN_ROWS, NEWS, DAILY, PERIODS = g["IDN_ROWS"], g["NEWS"], g["DAILY"], g["PERIODS"]
-flood_ranks, month_ci, window = g["flood_ranks"], g["month_ci"], g["window"]
+flood_ranks, month_ci, window = g["flood_ranks"], g["block_ci"], g["window"]
 HGB, GroupKFold, roc_auc_score = g["HistGradientBoostingClassifier"], g["GroupKFold"], g["roc_auc_score"]
 print("\n" + "=" * 100)
 

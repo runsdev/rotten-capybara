@@ -15,7 +15,7 @@ meta = json.load(open(D / "whatif_meta.json"))
 model = json.load(open(D / "whatif_model.json"))
 ids = {b["id"] for b in meta["basins"]}
 
-l6 = pd.read_parquet("data/tables/indonesia_basins_lev06.parquet", columns=["HYBAS_ID", "geometry"])
+L6 = Path("data/tables/indonesia_basins_lev06.parquet")
 
 
 def svg_path(g):
@@ -30,13 +30,18 @@ def svg_path(g):
     return "".join(out)
 
 
-geo = {"bg": [], "fb": []}
-for hid, wkb in zip(l6.HYBAS_ID, l6.geometry):
-    d = svg_path(shapely.from_wkb(wkb))
-    if int(hid) in ids:
-        geo["fb"].append([int(hid), d])
-    else:
-        geo["bg"].append(d)
+if L6.exists():
+    l6 = pd.read_parquet(L6, columns=["HYBAS_ID", "geometry"])
+    geo = {"bg": [], "fb": []}
+    for hid, wkb in zip(l6.HYBAS_ID, l6.geometry):
+        d = svg_path(shapely.from_wkb(wkb))
+        if int(hid) in ids:
+            geo["fb"].append([int(hid), d])
+        else:
+            geo["bg"].append(d)
+else:   # the outlines never change: without the 130 GB data folder, reuse the locator map of the page already built
+    old = (OUT / "index.html").read_text()
+    geo = json.loads(old.split('<script type="application/json" id="d-geo">')[1].split("</script>")[0].replace("<\\/", "</"))
 missing = ids - {i for i, _ in geo["fb"]}
 print(f"locator: {len(geo['fb'])} flood basins, {len(geo['bg'])} other units; basins without an outline: {len(missing)}")
 

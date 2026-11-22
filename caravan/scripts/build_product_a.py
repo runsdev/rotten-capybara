@@ -20,10 +20,12 @@ page = (OUT / "template.html").read_text().replace("<!--LEAFLET_CSS-->", f"<styl
 
 (OUT / "index.html").write_text(page.replace("<!--LEAFLET_JS-->", f'<script src="{LEAFLET}.js"></script>'))
 reset = ":root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}img{max-width:100%}[hidden]{display:none!important}"
-(OUT / "indonesia-blind-spot-atlas.html").write_text(
-    '<!doctype html><html lang="en"><head><meta charset="utf-8">'
-    '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">'
-    f"<style>{reset}</style></head><body>"
-    + page.replace("<!--LEAFLET_JS-->", f"<script>{js}</script>") + "</body></html>")
+standalone = ('<!doctype html><html lang="id"><head><meta charset="utf-8">'
+              '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">'
+              f"<style>{reset}</style></head><body>"
+              + page.replace("<!--LEAFLET_JS-->", f"<script>{js}</script>") + "</body></html>")
+(OUT / "indonesia-blind-spot-atlas.html").write_text(standalone)
+Path("site/atlas").mkdir(parents=True, exist_ok=True)           # the same file, served by the live site at /atlas/
+Path("site/atlas/index.html").write_text(standalone)
 for f in ("index.html", "indonesia-blind-spot-atlas.html"):
     print(f, f"{(OUT / f).stat().st_size / 1e6:.1f} MB")

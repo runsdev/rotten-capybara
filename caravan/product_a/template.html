@@ -142,86 +142,98 @@ footer.wrap { padding-block: 2.5rem 3rem; color: var(--muted); font-size: 0.85re
 </style>
 
 <header class="wrap">
-  <div class="eyebrow">Indonesia · river basins · open flood data</div>
-  <h1>Indonesia's rivers are missing from the open data that flood AI learns from</h1>
+  <div class="eyebrow">Indonesia · unit hidrologi · data banjir terbuka</div>
+  <h1>Sungai-sungai Indonesia tidak ada dalam data terbuka yang dipelajari AI banjir</h1>
   <p class="lead" id="lead"></p>
   <div class="hero">
     <div class="hero-figure" id="hero-figure"></div>
     <p id="hero-caption"></p>
   </div>
   <div class="tiles">
-    <div class="tile"><div class="label">People living in those basins</div><div class="value" id="t-pop"></div><div class="sub" id="t-pop-sub"></div></div>
-    <div class="tile"><div class="label">Indonesian basins in the open gauge data</div><div class="value">0</div><div class="sub" id="t-zero-sub"></div></div>
-    <div class="tile"><div class="label">Land outside satellite flood records</div><div class="value" id="t-sat"></div><div class="sub" id="t-sat-sub"></div></div>
+    <div class="tile"><div class="label">Penduduk di unit-unit itu</div><div class="value" id="t-pop"></div><div class="sub" id="t-pop-sub"></div></div>
+    <div class="tile"><div class="label">DAS Indonesia dalam data pos duga air terbuka</div><div class="value">0</div><div class="sub" id="t-zero-sub"></div></div>
+    <div class="tile"><div class="label">Lahan di luar catatan banjir satelit</div><div class="value" id="t-sat"></div><div class="sub" id="t-sat-sub"></div></div>
   </div>
 </header>
 
+<section class="wrap stack" aria-labelledby="h-sens">
+  <h2 id="h-sens">Seberapa kokoh angka itu?</h2>
+  <p>Sebuah unit dihitung “di luar” bila jaraknya ke DAS acuan terdekat melebihi ambang, yaitu persentil ke-95 jarak antartetangga di dalam data acuan. Ambang itu sebuah pilihan, dan angkanya ikut berubah bila ambang dilonggarkan:</p>
+  <div class="tbl" style="max-width: 34rem"><table id="sens-table"><thead><tr><th>Ambang</th><th class="num">Lahan di luar</th><th class="num">Penduduk di luar</th></tr></thead><tbody></tbody></table></div>
+  <p class="muted" id="sens-note"></p>
+  <h3>Yang tidak bergantung pada ambang</h3>
+  <ul class="limits" id="sens-facts"></ul>
+</section>
+
 <section class="wrap stack" aria-labelledby="h-map">
-  <h2 id="h-map">Every basin, compared with the open data</h2>
-  <p>Each of the <span id="n-units"></span> basins is coloured by its distance to the most similar basin in the reference data, measured on rainfall, temperature, evaporation, wetness, slope and size. 1× is the normal spacing between neighbouring reference basins. Click a basin to see why it stands out.</p>
+  <h2 id="h-map">Setiap unit, dibandingkan dengan data terbuka</h2>
+  <p>Tiap unit dari <span id="n-units"></span> unit hidrologi diwarnai menurut jaraknya ke DAS yang paling mirip dalam data acuan, diukur dari curah hujan, suhu, penguapan, kebasahan, kemiringan lereng, dan luas. 1× adalah ambang, yaitu batas atas jarak yang lazim antara DAS acuan yang bertetangga. Klik sebuah unit untuk melihat apa yang membuatnya berbeda.</p>
   <div class="controls">
-    <div class="seg" role="radiogroup" aria-label="Compare with">
-      <input type="radio" name="mode" id="mode-gauge" value="gauge" checked><label for="mode-gauge">Gauge datasets</label>
-      <input type="radio" name="mode" id="mode-sat" value="sat"><label for="mode-sat">Satellite flood records</label>
+    <div class="seg" role="radiogroup" aria-label="Bandingkan dengan">
+      <input type="radio" name="mode" id="mode-gauge" value="gauge" checked><label for="mode-gauge">Data pos duga air</label>
+      <input type="radio" name="mode" id="mode-sat" value="sat"><label for="mode-sat">Catatan banjir satelit</label>
     </div>
-    <label class="check"><input type="checkbox" id="show-floods"> Outline river systems with large floods mapped by MODIS, 2002–2016</label>
+    <label class="check"><input type="checkbox" id="show-floods"> Tampilkan batas sistem sungai dengan banjir besar yang dipetakan MODIS, 2002–2016</label>
   </div>
-  <div class="legend" id="legend" aria-label="Map legend"></div>
+  <div class="legend" id="legend" aria-label="Legenda peta"></div>
   <div class="mapgrid">
-    <div id="map" role="img" aria-label="Map of Indonesian river basins coloured by distance to the most similar reference basin. The tables below give the same information."></div>
+    <div id="map" role="img" aria-label="Peta unit hidrologi Indonesia yang diwarnai menurut jarak ke DAS acuan yang paling mirip. Tabel-tabel di bawah memuat informasi yang sama."></div>
     <aside class="panel" id="panel" aria-live="polite"></aside>
   </div>
 </section>
 
 <section class="wrap stack" aria-labelledby="h-cal">
-  <h2 id="h-cal">How unusual is that?</h2>
+  <h2 id="h-cal">Bagaimana membaca angka itu?</h2>
   <p id="cal-text"></p>
-  <div class="legend"><span class="key"><span class="dot ring"></span>Own gauges in the reference data</span><span class="key"><span class="dot"></span>Own gauges removed</span><span class="key"><span class="dot idn"></span>Indonesia, which has no gauges in the data</span></div>
+  <p id="cal-read"></p>
+  <div class="legend"><span class="key"><span class="dot ring"></span>Pos duga air sendiri ada di dalam data acuan</span><span class="key"><span class="dot"></span>Pos duga air sendiri dikeluarkan</span><span class="key"><span class="dot idn"></span>Indonesia, yang tidak punya pos duga air di dalam data</span></div>
   <div class="bars" id="bars"></div>
   <div class="readout" id="bar-readout" aria-live="polite"></div>
-  <details><summary>Table view</summary><div class="tbl"><table id="cal-table"><thead><tr><th>Country</th><th class="num">Basins</th><th class="num">Gauges in reference data</th><th class="num">Land outside, gauges in</th><th class="num">Land outside, gauges removed</th></tr></thead><tbody></tbody></table></div></details>
+  <details><summary>Tampilan tabel</summary><div class="tbl"><table id="cal-table"><thead><tr><th>Negara</th><th class="num">Unit</th><th class="num">Pos duga air dalam data acuan</th><th class="num">Lahan di luar, pos duga air disertakan</th><th class="num">Lahan di luar, pos duga air dikeluarkan</th></tr></thead><tbody></tbody></table></div></details>
 </section>
 
 <section class="wrap stack" aria-labelledby="h-diff">
-  <h2 id="h-diff">What makes Indonesian basins different</h2>
-  <p>Indonesian basins are hotter and far wetter than almost all reference basins. Their slope and size are ordinary, so climate drives the gap.</p>
-  <div class="tbl"><table id="diff-table"><thead><tr><th>Attribute</th><th class="num">Indonesia (median)</th><th class="num">Reference basins (median)</th><th class="num">Reference basins below Indonesia's median</th></tr></thead><tbody></tbody></table></div>
+  <h2 id="h-diff">Apa yang membuat unit-unit di Indonesia berbeda</h2>
+  <p>Unit hidrologi Indonesia lebih panas dan jauh lebih basah daripada hampir semua DAS acuan. Kemiringan lereng dan luasnya biasa saja, jadi iklimlah yang menimbulkan jarak itu.</p>
+  <div class="tbl"><table id="diff-table"><thead><tr><th>Atribut</th><th class="num">Indonesia (median)</th><th class="num">DAS acuan (median)</th><th class="num">DAS acuan di bawah median Indonesia</th></tr></thead><tbody></tbody></table></div>
 </section>
 
 <section class="wrap stack" aria-labelledby="h-isl">
-  <h2 id="h-isl">By island</h2>
-  <p>Kalimantan and Maluku are almost entirely outside the gauge data, yet close to satellite flood records from other countries. Papua is far from both.</p>
-  <div class="tbl"><table id="isl-table"><thead><tr><th>Island group</th><th class="num">Basins</th><th class="num">People</th><th class="num">People outside gauge data</th><th class="num">People outside satellite records</th></tr></thead><tbody></tbody></table></div>
+  <h2 id="h-isl">Menurut pulau</h2>
+  <p>Kalimantan dan Maluku hampir seluruhnya berada di luar data pos duga air, tetapi dekat dengan catatan banjir satelit dari negara lain. Papua jauh dari keduanya.</p>
+  <div class="tbl"><table id="isl-table"><thead><tr><th>Kelompok pulau</th><th class="num">Unit</th><th class="num">Penduduk</th><th class="num">Penduduk di luar data pos duga air</th><th class="num">Penduduk di luar catatan satelit</th></tr></thead><tbody></tbody></table></div>
 </section>
 
 <section class="wrap stack" aria-labelledby="h-top">
-  <h2 id="h-top">Most-populated basins outside the gauge data</h2>
-  <div class="tbl"><table id="top-table"><thead><tr><th>Basin</th><th>Where</th><th class="num">People</th><th class="num">Distance</th><th>Most similar reference basin</th><th></th></tr></thead><tbody></tbody></table></div>
+  <h2 id="h-top">Unit berpenduduk terbanyak di luar data pos duga air</h2>
+  <div class="tbl"><table id="top-table"><thead><tr><th>Unit</th><th>Lokasi</th><th class="num">Penduduk</th><th class="num">Jarak (kelipatan ambang)</th><th>DAS acuan yang paling mirip</th><th></th></tr></thead><tbody></tbody></table></div>
 </section>
 
 <section class="wrap stack" aria-labelledby="h-method">
-  <h2 id="h-method">How it was measured</h2>
+  <h2 id="h-method">Cara pengukurannya</h2>
   <ol class="steps" id="steps"></ol>
-  <h3>What this does not show</h3>
+  <h3>Apa yang tidak ditunjukkan atlas ini</h3>
   <ul class="limits">
-    <li>It measures how unlike the reference data a basin is, not how well a particular model performs there. Low similarity means a model has less to learn from; it does not prove the model fails.</li>
-    <li>The reference set leaves out other open collections such as CAMELS-IND (India), EStreams (Europe) and the Caravan community extensions. None of them covers Indonesia.</li>
-    <li>Attributes are long-term averages. Dams, irrigation and land-use change are not included.</li>
-    <li>The flood outlines come from MODIS imagery, which misses floods under cloud and small floods. Jakarta's February 2007 and January 2013 floods are not in the record. A basin with no outline may still flood.</li>
+    <li>Atlas ini mengukur seberapa berbeda sebuah unit dari data acuan, bukan seberapa baik sebuah model bekerja di sana. Kemiripan yang rendah berarti lebih sedikit yang bisa dipelajari model; itu tidak membuktikan bahwa model gagal.</li>
+    <li>Jarak atribut belum terbukti berarti prediksi yang lebih buruk. Uji pada produk pendamping, Indonesia Flood What-If, menemukan bahwa model yang dilatih hanya dengan data dari luar daerah tropis memeringkat hari banjir di Indonesia sama baiknya dengan model penuh (selisih +0,001). Jadi sinyal basah-atau-kering dapat dipindahkan antariklim. Yang tidak dapat dipelajari tanpa pos duga air adalah debit sungai dan besarnya banjir.</li>
+    <li>Enam dari delapan atribut adalah atribut iklim (curah hujan, suhu, evaporasi potensial, indeks ariditas, indeks kelembapan iklim, tutupan salju) dan saling berkorelasi, sehingga iklim berbobot besar dalam jarak.</li>
+    <li>Data acuan tidak memuat kumpulan data terbuka lain seperti CAMELS-IND (India), EStreams (Eropa), dan perluasan komunitas Caravan. Tidak satu pun di antaranya mencakup Indonesia.</li>
+    <li>Atribut adalah rata-rata jangka panjang. Bendungan, irigasi, dan perubahan tutupan lahan tidak termasuk.</li>
+    <li>Batas banjir berasal dari citra MODIS, yang melewatkan banjir di bawah awan dan banjir kecil. Banjir Jakarta Februari 2007 dan Januari 2013 tidak ada dalam catatan itu. Unit tanpa batas banjir tetap bisa banjir.</li>
   </ul>
-  <h3>Open data used</h3>
-  <div class="tbl"><table><thead><tr><th>Dataset</th><th>Used for</th><th>Licence</th></tr></thead><tbody>
-    <tr><td>Caravan v1.6 (Kratzert et al.)</td><td>Reference gauged basins</td><td>CC BY 4.0; the LamaH part is CC BY-SA 4.0 and the CAMELS-GB part is OGL v3</td></tr>
-    <tr><td>GRDC-Caravan v0.6</td><td>Reference gauged basins</td><td>CC BY 4.0, with per-country terms listed in the dataset</td></tr>
-    <tr><td>HydroATLAS BasinATLAS v1.0 (Linke et al. 2019)</td><td>Indonesian basins and their attributes</td><td>CC BY 4.0</td></tr>
-    <tr><td>DELUGE</td><td>Satellite flood records</td><td>CC BY 4.0</td></tr>
-    <tr><td>WorldPop 2020, 1 km, UN-adjusted</td><td>Population</td><td>CC BY 4.0</td></tr>
-    <tr><td>Natural Earth</td><td>Borders and provinces</td><td>Public domain</td></tr>
-    <tr><td>Leaflet 1.9.4</td><td>Map display</td><td>BSD 2-Clause</td></tr>
+  <h3>Data terbuka yang dipakai</h3>
+  <div class="tbl"><table><thead><tr><th>Kumpulan data</th><th>Dipakai untuk</th><th>Lisensi</th></tr></thead><tbody>
+    <tr><td>Caravan v1.6 (Kratzert dkk.)</td><td>DAS acuan berpos duga air</td><td>CC BY 4.0; bagian LamaH berlisensi CC BY-SA 4.0 dan bagian CAMELS-GB berlisensi OGL v3</td></tr>
+    <tr><td>GRDC-Caravan v0.6</td><td>DAS acuan berpos duga air</td><td>CC BY 4.0, dengan ketentuan per negara yang tercantum di dalam kumpulan data</td></tr>
+    <tr><td>HydroATLAS BasinATLAS v1.0 (Linke dkk. 2019)</td><td>Unit hidrologi Indonesia dan atributnya</td><td>CC BY 4.0</td></tr>
+    <tr><td>DELUGE</td><td>Catatan banjir satelit</td><td>CC BY 4.0</td></tr>
+    <tr><td>WorldPop 2020, 1 km, disesuaikan dengan angka PBB</td><td>Penduduk</td><td>CC BY 4.0</td></tr>
+    <tr><td>Natural Earth</td><td>Batas negara dan provinsi</td><td>Domain publik</td></tr>
+    <tr><td>Leaflet 1.9.4</td><td>Tampilan peta</td><td>BSD 2-Clause</td></tr>
   </tbody></table></div>
 </section>
 
-<footer class="wrap">Built only from openly licensed data. Province names follow Natural Earth, which predates Indonesia's 2012 and 2022 province changes. Companion page: <a href="https://claude.ai/artifact/MHF9zPQXWVEpAJ4LJs2iMm">Indonesia Flood What-If</a>, a model you can feed rain and soil conditions for any of 123 Indonesian river basins.</footer>
+<footer class="wrap">Dibuat hanya dari data berlisensi terbuka. Nama provinsi mengikuti Natural Earth, yang belum memuat pemekaran provinsi tahun 2012 dan 2022. Halaman pendamping: <a href="https://indonesia-flood-whatif.pages.dev">Indonesia Flood What-If</a>, sebuah model yang dapat Anda beri masukan hujan dan kondisi tanah untuk 123 unit HydroBASINS level 6 di Indonesia.</footer>
 
 <!--DATA-->
 <!--LEAFLET_JS-->
@@ -231,50 +243,77 @@ footer.wrap { padding-block: 2.5rem 3rem; color: var(--muted); font-size: 0.85re
   const S = J("d-summary"), B = J("d-basins"), FL = J("d-floods"), NB = J("d-neighbours");
   const $ = id => document.getElementById(id);
   const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
-  const nf = new Intl.NumberFormat("en");
+  const nf = new Intl.NumberFormat("id");
+  const fx = (v, n) => v.toLocaleString("id", { minimumFractionDigits: n, maximumFractionDigits: n });
   const pct = v => Math.round(v) + "%";
-  const people = v => v >= 1e6 ? (v / 1e6).toFixed(v >= 1e7 ? 0 : 1) + " million" : nf.format(Math.round(v));
+  const people = v => v >= 1e6 ? fx(v / 1e6, v >= 1e7 ? 0 : 1) + " juta" : nf.format(Math.round(v));
+  const day = s => new Date(s + "T00:00:00Z").toLocaleDateString("id", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
   const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  // the data files keep English names; the page shows Indonesian ones
+  const NEG = { "Canada": "Kanada", "Norway": "Norwegia", "Chile": "Cile", "Brazil": "Brasil", "United States of America": "Amerika Serikat",
+    "United Kingdom": "Britania Raya", "Germany": "Jerman", "South Africa": "Afrika Selatan", "Puerto Rico": "Puerto Riko", "Jamaica": "Jamaika",
+    "Mexico": "Meksiko", "New Zealand": "Selandia Baru" };
+  const ISL = { "Sumatra": "Sumatera", "Java": "Jawa", "Bali & Nusa Tenggara": "Bali dan Nusa Tenggara" };
+  const name = c => NEG[c] || c, isl = k => ISL[k] || k;
+  const listJoin = a => a.length < 3 ? a.join(" dan ") : a.slice(0, -1).join(", ") + ", dan " + a[a.length - 1];
 
   const O = S.outside, methods = ["out_knn", "out_iso", "out_lof"];
   const range = k => [Math.min(...methods.map(m => O[m][k])), Math.max(...methods.map(m => O[m][k]))].map(Math.round);
   const [aLo, aHi] = range("area"), [pLo, pHi] = range("pop");
   const nRef = S.reference.gauge_basins;
+  const cal = S.calibration.slice(), idnArea = O.out_knn.area;
+  const us = cal.find(c => c.country === "United States of America");
+
+  // ---------- sensitivity to the cut-off ----------
+  // 1x is the headline (summary.json); looser cut-offs are recomputed from each unit's distance (stored to 2 decimals)
+  const thr = S.reference.knn_threshold, U = B.features.map(f => f.properties);
+  const total = k => U.reduce((s, p) => s + p[k], 0), totA = total("a"), totP = total("pop");
+  const outside = (c, k, tot) => 100 * U.reduce((s, p) => s + (p.d > thr * c ? p[k] : 0), 0) / tot;
+  console.assert(Math.abs(outside(1, "a", totA) - O.out_knn.area) < 1 && Math.abs(outside(1, "pop", totP) - O.out_knn.pop) < 1, "sensitivity table disagrees with summary.json at 1x");
+  const SENS = [1, 1.25, 1.5, 2, 3].map(c => c === 1 ? [c, O.out_knn.area, O.out_knn.pop] : [c, outside(c, "a", totA), outside(c, "pop", totP)]);
+  const mult = c => c.toLocaleString("id") + "×";
+  const st = $("sens-table").tBodies[0];
+  SENS.forEach(([c, a, p]) => { const tr = el("tr"); tr.append(el("td", mult(c) + (c === 1 ? " (yang dipakai untuk angka utama)" : "")), el("td", pct(a), "num"), el("td", pct(p) + " · " + people(p / 100 * S.indonesia.pop), "num")); st.append(tr); });
+  $("sens-note").textContent = "Metode juga berpengaruh: pada ambang yang dipakai, tiga metode deteksi memberi " + aLo + "% sampai " + aHi + "% lahan dan " + pLo + "% sampai " + pHi + "% penduduk. Angka utama memakai metode dengan hasil tertinggi.";
+  const medRatio = S.median_dist.gauge / thr, cp = S.compare;
+  [
+    "Tidak satu pun dari " + nf.format(nRef) + " DAS berpos duga air dalam data terbuka berada di Indonesia.",
+    "Jarak median unit Indonesia ke DAS acuan terdekat adalah " + fx(medRatio, 1) + " kali ambang; terhadap catatan banjir satelit, " + fx(S.median_dist.sat / thr, 1) + " kali.",
+    "Unit median di Indonesia lebih basah daripada " + fx(cp.pre_mm_syr.pct_ref_below, 1) + "% dan lebih hangat daripada " + fx(cp.tmp_dc_syr.pct_ref_below, 1) + "% DAS acuan (lihat tabel perbandingan di bawah)."
+  ].forEach(t => $("sens-facts").append(el("li", t)));
 
   // ---------- header ----------
-  const cal = S.calibration.slice(), idnArea = O.out_knn.area;
-  const us = cal.find(c => c.country === "United States of America"), br = cal.find(c => c.country === "Brazil");
-  const label = c => c.country === "United States of America" ? "the United States" : c.country;
-  const listJoin = a => a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1];
-  $("lead").textContent = "Global flood-forecasting models learn from river gauges that are shared openly. Two open collections, Caravan v1.6 and GRDC-Caravan, hold " + nf.format(nRef) + " gauged basins. None is in Indonesia, and about " + Math.round(S.reference.tropical_share_gauges) + "% are in the tropics. This atlas measures how far each of Indonesia's " + nf.format(S.indonesia.units) + " river basins sits from the most similar basin in that data.";
+  const unitArea = Math.round(S.indonesia.area_km2 / S.indonesia.units / 10) * 10;
+  $("lead").textContent = "Model prakiraan banjir global belajar dari pos duga air yang datanya dibagikan secara terbuka. Dua kumpulan data terbuka, Caravan v1.6 dan GRDC-Caravan, memuat " + nf.format(nRef) + " DAS berpos duga air. Tidak satu pun berada di Indonesia, dan hanya sekitar " + Math.round(S.reference.tropical_share_gauges) + "% berada di daerah tropis. Atlas ini mengukur seberapa jauh tiap unit dari " + nf.format(S.indonesia.units) + " unit hidrologi Indonesia dari DAS yang paling mirip dalam data itu. Unit hidrologi di sini adalah unit HydroBASINS level 9, rata-rata sekitar " + unitArea + " km²; bukan DAS resmi KLHK maupun wilayah sungai PUPR.";
   $("hero-figure").append(String(Math.round(O.out_knn.area)), el("span", "%"));
-  $("hero-caption").textContent = "of Indonesia's land drains through basins outside the range covered by the open gauge data. Three detection methods give " + aLo + "% to " + aHi + "%. The same test puts " + pct(us.area_in) + " of the United States and " + pct(br.area_in) + " of Brazil outside, with their own gauges in the data.";
-  $("t-pop").textContent = Math.round(S.pop_outside_knn_millions) + " million";
-  $("t-pop-sub").textContent = pLo + "–" + pHi + "% of Indonesia's population, depending on method (WorldPop 2020)";
-  $("t-zero-sub").textContent = "out of " + nf.format(nRef) + " gauged basins";
+  $("hero-caption").textContent = "lahan Indonesia berada di unit yang jaraknya dari data pos duga air terbuka melebihi ambang. Angka ini bergantung pada metode dan ambang: tiga metode memberi " + aLo + "% sampai " + aHi + "% lahan, dan ambang yang " + SENS[2][0].toLocaleString("id") + " kali lebih longgar memberi " + pct(SENS[2][1]) + ". Lihat tabel kepekaan di bawah.";
+  $("t-pop").textContent = Math.round(S.pop_outside_knn_millions) + " juta";
+  $("t-pop-sub").textContent = pLo + "–" + pHi + "% penduduk Indonesia, bergantung pada metode (WorldPop 2020)";
+  $("t-zero-sub").textContent = "dari " + nf.format(nRef) + " DAS berpos duga air";
   $("t-sat").textContent = pct(O.out_sat.area);
-  $("t-sat-sub").textContent = "same test and cut-off, against floods mapped by satellite in other countries (DELUGE). Gauges: " + pct(O.out_knn.area);
+  $("t-sat-sub").textContent = "uji dan ambang yang sama, terhadap banjir yang dipetakan satelit di negara lain (DELUGE). Pos duga air: " + pct(O.out_knn.area);
   $("n-units").textContent = nf.format(S.indonesia.units);
 
   // ---------- scale ----------
   const THR = { gauge: S.reference.knn_threshold, sat: S.sat_threshold };
-  const CLASSES = ["Represented", "Slightly outside", "Outside", "Far outside", "Very far outside"];
-  const BOUNDS = ["up to 1×", "1–1.5×", "1.5–2×", "2–3×", "over 3×"];
+  const CLASSES = ["Terwakili", "Sedikit di luar", "Di luar", "Jauh di luar", "Sangat jauh di luar"];
+  const BOUNDS = ["sampai 1×", "1–1,5×", "1,5–2×", "2–3×", "lebih dari 3×"];
   const bin = r => r <= 1 ? 0 : r <= 1.5 ? 1 : r <= 2 ? 2 : r <= 3 ? 3 : 4;
   let mode = "gauge";
   const ratio = (p, m = mode) => (m === "gauge" ? p.d : p.ds) / THR[m];
 
   const legend = $("legend");
-  legend.append(el("span", "Distance to the most similar reference basin, as a multiple of normal spacing", "title"));
-  CLASSES.forEach((c, i) => { const k = el("span", null, "key"); const sw = el("span", null, "sw"); sw.style.background = "var(--r" + i + ")"; k.append(sw, el("span", BOUNDS[i] + (i === 0 ? " · represented" : ""))); legend.append(k); });
-  const fk = el("span", null, "key"); fk.append(el("span", null, "sw-line"), el("span", "Large floods mapped by MODIS")); fk.id = "flood-key"; fk.hidden = true; legend.append(fk);
+  legend.append(el("span", "Jarak ke DAS acuan yang paling mirip, sebagai kelipatan ambang", "title"));
+  CLASSES.forEach((c, i) => { const k = el("span", null, "key"); const sw = el("span", null, "sw"); sw.style.background = "var(--r" + i + ")"; k.append(sw, el("span", BOUNDS[i] + (i === 0 ? " · terwakili" : ""))); legend.append(k); });
+  const fk = el("span", null, "key"); fk.append(el("span", null, "sw-line"), el("span", "Banjir besar yang dipetakan MODIS")); fk.id = "flood-key"; fk.hidden = true; legend.append(fk);
 
   // ---------- map ----------
   let T = {};
   const readTokens = () => { T = { ramp: [0, 1, 2, 3, 4].map(i => css("--r" + i)), edge: css("--edge"), ink: css("--ink"), accent: css("--accent"), land: css("--land") }; };
   readTokens();
-  const map = L.map("map", { preferCanvas: true, zoomSnap: 0.25, minZoom: 3, maxZoom: 11 });
-  map.attributionControl.setPrefix(false).addAttribution("Basins: HydroATLAS · People: WorldPop · Borders: Natural Earth");
+  const map = L.map("map", { preferCanvas: true, zoomSnap: 0.25, minZoom: 3, maxZoom: 11, zoomControl: false });
+  L.control.zoom({ zoomInTitle: "Perbesar", zoomOutTitle: "Perkecil" }).addTo(map);
+  map.attributionControl.setPrefix(false).addAttribution("Unit: HydroATLAS · Penduduk: WorldPop · Batas negara: Natural Earth");
   const neigh = L.geoJSON(NB, { interactive: false, style: () => ({ fillColor: T.land, fillOpacity: 1, color: T.land, weight: 0.5 }) }).addTo(map);
   let selected = null;
   const styleFor = f => {
@@ -284,7 +323,7 @@ footer.wrap { padding-block: 2.5rem 3rem; color: var(--muted); font-size: 0.85re
   const byId = new Map();
   const tipFor = layer => {
     const p = layer.feature.properties, d = document.createElement("div");
-    d.append(el("strong", CLASSES[bin(ratio(p))]), el("span", p.isl + " · " + p.prov), el("br"), el("span", people(p.pop) + " people"));
+    d.append(el("strong", CLASSES[bin(ratio(p))]), el("span", isl(p.isl) + " · " + p.prov), el("br"), el("span", people(p.pop) + " jiwa"));
     return d;
   };
   const basins = L.geoJSON(B, {
@@ -309,40 +348,41 @@ footer.wrap { padding-block: 2.5rem 3rem; color: var(--muted); font-size: 0.85re
 
   // ---------- panel ----------
   const FEAT = {
-    pre_mm_syr: ["annual rainfall", v => nf.format(v) + " mm a year"],
-    ari_ix_sav: ["wetness (aridity index)", v => (v / 100).toFixed(2)],
-    tmp_dc_syr: ["air temperature", v => (v / 10).toFixed(1) + " °C"],
-    cmi_ix_syr: ["climate moisture index", v => (v / 100).toFixed(2)],
-    snw_pc_syr: ["snow cover", v => v + "%"],
-    pet_mm_syr: ["potential evaporation", v => nf.format(v) + " mm a year"],
-    slp_dg_sav: ["terrain slope", v => (v / 10).toFixed(1) + "°"],
-    area: ["basin size (including upstream)", v => nf.format(v) + " km²"]
+    pre_mm_syr: ["curah hujan tahunan", v => nf.format(v) + " mm per tahun"],
+    ari_ix_sav: ["kebasahan (indeks ariditas)", v => fx(v / 100, 2)],
+    tmp_dc_syr: ["suhu udara", v => fx(v / 10, 1) + " °C"],
+    cmi_ix_syr: ["indeks kelembapan iklim", v => fx(v / 100, 2)],
+    snw_pc_syr: ["tutupan salju", v => v + "%"],
+    pet_mm_syr: ["evaporasi potensial", v => nf.format(v) + " mm per tahun"],
+    slp_dg_sav: ["kemiringan lereng", v => fx(v / 10, 1) + "°"],
+    area: ["luas (termasuk daerah hulu)", v => nf.format(v) + " km²"]
   };
+  const cap = s => s[0].toUpperCase() + s.slice(1);
   const swatch = i => { const s = el("span", null, "sw"); s.style.background = "var(--r" + i + ")"; return s; };
   function fillPanel(p) {
     const P = $("panel"); P.replaceChildren();
-    const head = el("div"); head.append(el("h3", "Basin " + p.id), el("div", p.isl + " · " + p.prov, "place"));
+    const head = el("div"); head.append(el("h3", "Unit " + p.id), el("div", isl(p.isl) + " · " + p.prov, "place"));
     const r = ratio(p), b = bin(r);
-    const pill = el("span", null, "pill"); pill.append(swatch(b), el("span", CLASSES[b] + " · " + r.toFixed(1) + "× normal spacing"));
+    const pill = el("span", null, "pill"); pill.append(swatch(b), el("span", CLASSES[b] + " · " + fx(r, 1) + "× ambang"));
     const other = mode === "gauge" ? "sat" : "gauge", ro = ratio(p, other);
     const dl = el("dl", null, "facts");
     const fact = (k, v) => dl.append(el("dt", k), el("dd", v));
-    fact("People (2020)", people(p.pop));
-    fact("Area of this unit", nf.format(p.a) + " km²");
-    const an = el("dd"); an.append(el("span", p.ac), el("br"), el("span", p.an, "id"));
-    dl.append(el("dt", "Most similar gauged basin"), an);
-    fact(other === "sat" ? "Against satellite flood records" : "Against gauge datasets", CLASSES[bin(ro)] + " · " + ro.toFixed(1) + "×");
-    fact("Methods flagging it outside", p.o.reduce((a, x) => a + x, 0) + " of 3");
+    fact("Penduduk (2020)", people(p.pop));
+    fact("Luas unit ini", nf.format(p.a) + " km²");
+    const an = el("dd"); an.append(el("span", name(p.ac)), el("br"), el("span", p.an, "id"));
+    dl.append(el("dt", "DAS acuan paling mirip"), an);
+    fact(other === "sat" ? "Terhadap catatan satelit" : "Terhadap pos duga air", CLASSES[bin(ro)] + " · " + fx(ro, 1) + "×");
+    fact("Ditandai di luar oleh", p.o.reduce((a, x) => a + x, 0) + " dari 3 metode");
     const why = el("ul");
     p.why.forEach((k, i) => {
       const v = k === "area" ? p.ua : p.f[k], w = p.wp[i];
-      const rel = w >= 100 ? "higher than every reference basin" : w <= 0 ? "lower than every reference basin"
-        : w >= 50 ? "higher than " + Math.floor(w) + "% of reference basins" : "lower than " + Math.floor(100 - w) + "% of reference basins";
-      why.append(el("li", FEAT[k][0][0].toUpperCase() + FEAT[k][0].slice(1) + " " + FEAT[k][1](v) + ", " + rel));
+      const rel = w >= 100 ? "lebih tinggi daripada semua DAS acuan" : w <= 0 ? "lebih rendah daripada semua DAS acuan"
+        : w >= 50 ? "lebih tinggi daripada " + Math.floor(w) + "% DAS acuan" : "lebih rendah daripada " + Math.floor(100 - w) + "% DAS acuan";
+      why.append(el("li", cap(FEAT[k][0]) + " " + FEAT[k][1](v) + ", " + rel));
     });
-    const fl = p.ev > 0 ? "Its larger river system had " + p.ev + " large flood" + (p.ev > 1 ? "s" : "") + " mapped by MODIS: " + p.dt.split(", ").join(", ") + "."
-                        : "No large flood in the MODIS record for its river system. That does not mean it never floods.";
-    P.append(head, pill, dl, el("h4", "What sets it apart"), why, el("h4", "Mapped floods, 2002–2016"), el("p", fl, "note"));
+    const fl = p.ev > 0 ? "Sistem sungai induknya mengalami " + p.ev + " banjir besar yang dipetakan MODIS: " + p.dt.split(", ").map(day).join(", ") + "."
+                        : "Tidak ada banjir besar dalam catatan MODIS untuk sistem sungai induknya. Itu tidak berarti unit ini tidak pernah banjir.";
+    P.append(head, pill, dl, el("h4", "Apa yang membuatnya berbeda"), why, el("h4", "Banjir terpetakan, 2002–2016"), el("p", fl, "note"));
   }
   function select(layer) {
     const prev = selected; selected = layer;
@@ -354,17 +394,19 @@ footer.wrap { padding-block: 2.5rem 3rem; color: var(--muted); font-size: 0.85re
   if (first) select(first);
 
   // ---------- calibration: same test on other countries, own gauges in vs removed ----------
-  const near = cal.filter(c => Math.abs(c.area_removed - idnArea) <= 6).map(label);
-  $("cal-text").textContent = "To give the score a scale, the same test was run on the river basins of " + cal.length + " well-gauged countries, first with their own gauges in the reference data and then with them removed. With its gauges in, the United States has " + pct(us.area_in) + " of its land outside; with them removed, " + pct(us.area_removed) + ". Indonesia, with no gauges in the data, is at " + pct(idnArea) + (near.length ? ", in the range of " + listJoin(near) + " without theirs." : ".");
+  $("cal-text").textContent = "Agar skor ini punya pembanding, uji yang sama dijalankan pada unit hidrologi " + cal.length + " negara yang pos duga airnya banyak, pertama dengan pos duga air mereka sendiri di dalam data acuan, lalu dengan pos duga air itu dikeluarkan. Dengan pos duga airnya sendiri di dalam data, Amerika Serikat memiliki " + pct(us.area_in) + " lahan di luar; setelah dikeluarkan, " + pct(us.area_removed) + ". Indonesia, yang tidak punya pos duga air di dalam data, berada di " + pct(idnArea) + ".";
+  // how to read it: countries stripped of their own gauges score like Indonesia, and some score high even with them
+  const span = a => { const v = a.map(Math.round); return Math.min(...v) + "% sampai " + Math.max(...v) + "%"; };
+  const hi = cal.filter(c => c.area_removed >= 60), lo = cal.filter(c => c.area_removed < 60), strict = cal.filter(c => c.area_in >= 50);
+  $("cal-read").textContent = "Cara membacanya: negara yang pos duga airnya dikeluarkan jatuh di kisaran yang sama dengan Indonesia. " + listJoin(hi.map(c => name(c.country))) + " berada di " + span(hi.map(c => c.area_removed)) + " setelah pos duga air mereka dikeluarkan" + (lo.length ? "; " + lo.length + " negara lainnya di " + span(lo.map(c => c.area_removed)) : "") + ". Ukuran ini juga ketat untuk daerah pegunungan dan iklim yang tidak lazim: " + listJoin(strict.map(c => name(c.country))) + " tetap " + listJoin(strict.map(c => pct(c.area_in))) + " di luar walaupun pos duga air mereka sendiri ada di dalam data. Jadi angka " + pct(idnArea) + " terutama menyatakan bahwa Indonesia tidak menyumbang satu pun pos duga air ke data terbuka, dan itu memang fakta. Angka itu tidak menyatakan bahwa Indonesia lebih jauh dari data daripada negara lain yang pos duga airnya dikeluarkan.";
   const IDN = { country: "Indonesia", units: S.indonesia.units, gauges: 0, area_in: idnArea, area_removed: idnArea, idn: true };
   const rows = cal.concat([IDN]).sort((a, b) => b.area_removed - a.area_removed);
   const bars = $("bars"), readout = $("bar-readout");
-  const name = c => c.country === "United States of America" ? "United States" : c.country;
-  const say = c => { readout.textContent = c.idn ? "Indonesia: " + pct(c.area_in) + " of its land outside. It has no gauges in the data." : name(c) + ": " + pct(c.area_in) + " of its land outside with its own " + nf.format(c.gauges) + " gauges in the data, " + pct(c.area_removed) + " with them removed."; };
+  const say = c => { readout.textContent = c.idn ? "Indonesia: " + pct(c.area_in) + " lahannya di luar. Indonesia tidak punya pos duga air di dalam data." : name(c.country) + ": " + pct(c.area_in) + " lahannya di luar dengan " + nf.format(c.gauges) + " pos duga airnya sendiri di dalam data, " + pct(c.area_removed) + " setelah dikeluarkan."; };
   rows.forEach(c => {
     const row = el("div", null, "bar-row" + (c.idn ? " idn" : ""));
     row.tabIndex = 0;
-    row.setAttribute("aria-label", c.idn ? "Indonesia, " + pct(c.area_in) + " of land outside" : name(c) + ", " + pct(c.area_in) + " with own gauges, " + pct(c.area_removed) + " without");
+    row.setAttribute("aria-label", c.idn ? "Indonesia, " + pct(c.area_in) + " lahan di luar" : name(c.country) + ", " + pct(c.area_in) + " dengan pos duga air sendiri, " + pct(c.area_removed) + " tanpa");
     const track = el("div", null, "bar-track");
     if (c.idn) { const d = el("span", null, "dot idn"); d.style.left = c.area_in + "%"; track.append(d); }
     else {
@@ -372,48 +414,48 @@ footer.wrap { padding-block: 2.5rem 3rem; color: var(--muted); font-size: 0.85re
       const a = el("span", null, "dot ring"), b = el("span", null, "dot"); a.style.left = c.area_in + "%"; b.style.left = c.area_removed + "%";
       track.append(line, a, b);
     }
-    row.append(el("div", name(c), "bar-name"), track, el("div", c.idn ? pct(c.area_in) : "", "bar-val"));
+    row.append(el("div", name(c.country), "bar-name"), track, el("div", c.idn ? pct(c.area_in) : "", "bar-val"));
     row.addEventListener("pointerenter", () => say(c)); row.addEventListener("focus", () => say(c));
     bars.append(row);
   });
   const axis = el("div", null, "bar-axis"), ticks = el("div", null, "ticks");
   [0, 25, 50, 75, 100].forEach(t => { const s = el("span", t + "%"); s.style.left = t + "%"; ticks.append(s); });
-  axis.append(el("div", "share of land outside coverage"), ticks, el("div")); bars.append(axis);
+  axis.append(el("div", "proporsi lahan di luar cakupan"), ticks, el("div")); bars.append(axis);
   say(IDN);
   const ct = $("cal-table").tBodies[0];
-  rows.forEach(c => { const tr = el("tr"); tr.append(el("td", name(c)), el("td", nf.format(c.units), "num"), el("td", nf.format(c.gauges), "num"), el("td", pct(c.area_in), "num"), el("td", c.idn ? "–" : pct(c.area_removed), "num")); ct.append(tr); });
+  rows.forEach(c => { const tr = el("tr"); tr.append(el("td", name(c.country)), el("td", nf.format(c.units), "num"), el("td", nf.format(c.gauges), "num"), el("td", pct(c.area_in), "num"), el("td", c.idn ? "–" : pct(c.area_removed), "num")); ct.append(tr); });
 
   // ---------- comparison table ----------
   const dt = $("diff-table").tBodies[0];
   ["pre_mm_syr", "tmp_dc_syr", "pet_mm_syr", "ari_ix_sav", "cmi_ix_syr", "slp_dg_sav", "area"].forEach(k => {
     const c = S.compare[k], tr = el("tr");
-    tr.append(el("td", FEAT[k][0][0].toUpperCase() + FEAT[k][0].slice(1)), el("td", FEAT[k][1](Math.round(c.idn_median)), "num"), el("td", FEAT[k][1](Math.round(c.ref_median)), "num"), el("td", pct(c.pct_ref_below), "num"));
+    tr.append(el("td", cap(FEAT[k][0])), el("td", FEAT[k][1](Math.round(c.idn_median)), "num"), el("td", FEAT[k][1](Math.round(c.ref_median)), "num"), el("td", fx(c.pct_ref_below, 1) + "%", "num"));
     dt.append(tr);
   });
 
   // ---------- island table ----------
   const it = $("isl-table").tBodies[0];
   Object.entries(S.by_island).sort((a, b) => b[1].pop_m - a[1].pop_m).forEach(([k, v]) => {
-    const tr = el("tr"); tr.append(el("td", k), el("td", nf.format(v.units), "num"), el("td", v.pop_m + " million", "num"), el("td", pct(v.pct_pop_outside), "num"), el("td", pct(v.pct_pop_outside_sat), "num")); it.append(tr);
+    const tr = el("tr"); tr.append(el("td", isl(k)), el("td", nf.format(v.units), "num"), el("td", fx(v.pop_m, 1) + " juta", "num"), el("td", pct(v.pct_pop_outside), "num"), el("td", pct(v.pct_pop_outside_sat), "num")); it.append(tr);
   });
 
-  // ---------- top basins ----------
+  // ---------- top units ----------
   const tt = $("top-table").tBodies[0];
   S.top_pop_outside.forEach(r => {
-    const tr = el("tr"), btn = el("button", "Show on map", "show");
+    const tr = el("tr"), btn = el("button", "Lihat di peta", "show");
     btn.type = "button";
     btn.addEventListener("click", () => { const l = byId.get(r.HYBAS_ID); if (!l) return; select(l); map.flyToBounds(l.getBounds(), { maxZoom: 9, duration: 0.8 }); $("map").scrollIntoView({ behavior: "smooth", block: "center" }); });
-    tr.append(el("td", String(r.HYBAS_ID), "mono"), el("td", r.island + " · " + r.province), el("td", people(r.pop), "num"), el("td", r.ratio.toFixed(1) + "×", "num"), el("td", r.analog_country), el("td", null)); tr.lastChild.append(btn); tt.append(tr);
+    tr.append(el("td", String(r.HYBAS_ID), "mono"), el("td", isl(r.island) + " · " + r.province), el("td", people(r.pop), "num"), el("td", fx(r.ratio, 2) + "×", "num"), el("td", name(r.analog_country)), el("td", null)); tr.lastChild.append(btn); tt.append(tr);
   });
 
   // ---------- method ----------
   const steps = [
-    "Reference data: " + nf.format(nRef) + " gauged basins, from Caravan v1.6 (16,299) and the GRDC-Caravan basins that do not duplicate a Caravan basin. A second reference uses " + nf.format(S.reference.sat_basins) + " river basins with satellite-mapped floods outside Indonesia (DELUGE).",
-    "Indonesian basins: all " + nf.format(S.indonesia.units) + " HydroBASINS level-9 units whose interior lies in Indonesia, " + nf.format(Math.round(S.indonesia.area_km2 / 1000)) + " thousand km² in total, from HydroATLAS BasinATLAS v1.0.",
-    "Attributes: seven HydroATLAS climate and terrain averages (rainfall, temperature, potential evaporation, aridity index, climate moisture index, snow cover, slope) and basin size, standardised on the reference data. Elevation and forest cover were left out because their basin-level values disagreed with the reference datasets' method on 123 basins found in both.",
-    "Detection: the distance to the nearest reference basin, flagged as outside when it exceeds the 95th percentile of spacing within the reference data. Isolation Forest and Local Outlier Factor models, fitted on the reference data with the same 5% cut-off, give the range quoted at the top. The satellite layer uses the same distance and cut-off.",
-    "Calibration: each of " + cal.length + " well-gauged countries was scored on its own level-9 basins, once against the full reference data and once with that country's gauges removed.",
-    "People: WorldPop 2020 1 km population summed per basin. The basins hold " + (S.indonesia.pop / 1e6).toFixed(1) + " million of the " + (S.indonesia.pop_raster_total / 1e6).toFixed(1) + " million people on the national grid."
+    "Data acuan: " + nf.format(nRef) + " DAS berpos duga air, dari Caravan v1.6 (" + nf.format(16299) + ") dan DAS GRDC-Caravan yang tidak menduplikasi DAS Caravan. Data acuan kedua memakai " + nf.format(S.reference.sat_basins) + " DAS dengan banjir yang dipetakan satelit di luar Indonesia (DELUGE).",
+    "Unit di Indonesia: semua " + nf.format(S.indonesia.units) + " unit HydroBASINS level 9 yang bagian dalamnya terletak di Indonesia, seluruhnya " + nf.format(Math.round(S.indonesia.area_km2 / 1000)) + " ribu km², dari HydroATLAS BasinATLAS v1.0. Luas rata-ratanya sekitar " + unitArea + " km². Unit ini bukan DAS resmi KLHK maupun wilayah sungai PUPR.",
+    "Atribut: tujuh rata-rata iklim dan medan dari HydroATLAS (curah hujan, suhu, evaporasi potensial, indeks ariditas, indeks kelembapan iklim, tutupan salju, kemiringan lereng) serta luas, distandarkan terhadap data acuan. Ketinggian dan tutupan hutan tidak dipakai karena nilainya pada tingkat unit tidak cocok dengan cara hitung kumpulan data acuan pada 123 DAS yang ada di keduanya.",
+    "Deteksi: jarak ke DAS acuan terdekat, ditandai di luar bila melebihi persentil ke-95 jarak antartetangga di dalam data acuan. Model Isolation Forest dan Local Outlier Factor, yang dilatih pada data acuan dengan ambang 5% yang sama, memberi rentang yang dikutip di bagian atas. Lapisan satelit memakai jarak dan ambang yang sama.",
+    "Kalibrasi: tiap negara dari " + cal.length + " negara yang pos duga airnya banyak diberi skor pada unit level 9 miliknya sendiri, sekali terhadap seluruh data acuan dan sekali dengan pos duga air negara itu dikeluarkan.",
+    "Penduduk: WorldPop 2020 beresolusi 1 km, dijumlahkan per unit. Unit-unit itu memuat " + fx(S.indonesia.pop / 1e6, 1) + " juta dari " + fx(S.indonesia.pop_raster_total / 1e6, 1) + " juta jiwa pada grid nasional."
   ];
   steps.forEach(s => $("steps").append(el("li", s)));
 })();
