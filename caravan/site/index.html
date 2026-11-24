@@ -4,27 +4,31 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Indonesia Flood What-If</title>
-<meta name="description" content="Seberapa rawan banjir sebuah unit hidrologi di Indonesia pada tanggal tertentu? Cuaca langsung dari Open-Meteo dan model yang dilatih dengan 43.545 banjir yang terpetakan satelit.">
+<meta name="description" content="Seberapa rawan banjir sebuah unit hidrologi di Indonesia pada tanggal tertentu? Cuacanya diambil langsung dari Open-Meteo, dan modelnya dilatih dengan 43.545 hari banjir yang terpetakan satelit.">
+<link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
-/* Layout: hero, then the tool (controls, flood shortcuts, map + result), then the scale, the method notes and the team. */
+/* Layout: hero, then the tool (controls, flood shortcuts, map + result), then the scale, the method notes and the team.
+   Type: Archivo for everything, plus the system monospace for axis ticks (no second web font).
+   Color: grey text, control borders and chart bars meet WCAG AA contrast; the five zone colors only for the scale.
+   Motion: Motion (optional) and CSS; nothing moves under prefers-reduced-motion. */
 :root {
-  --bg: #f3f5f2; --surface: #ffffff; --surface-2: #edf1ec; --ink: #101417; --ink-2: #4a5257; --muted: #6b7378; --line: #dde1dc;
-  --basin: #2a78d6; --basin-soft: #e3eefb; --off: #b9bdb6; --accent: #eb6834; --bar: #a9cbf3; --bar-7: #2a78d6;
+  --bg: #f3f5f2; --surface: #ffffff; --surface-2: #edf1ec; --ink: #101417; --ink-2: #4a5257; --muted: #646c71; --line: #dde1dc; --control: #7d8489;
+  --basin: #2a78d6; --basin-soft: #e3eefb; --off: #b9bdb6; --accent: #dc5b27; --bar: #3987e5; --bar-7: #0d366b; --error: #d03b3b;
   --calm: #4fae80; --typical: #c4bb86; --elevated: #f4a91a; --high: #ec835a; --vhigh: #d03b3b;
   --shadow: 0 1px 2px rgba(16, 20, 23, 0.05), 0 10px 30px rgba(16, 20, 23, 0.07);
   --radius: 14px;
   --font: "Archivo", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0d1011; --surface: #161a1c; --surface-2: #1d2225; --ink: #eef0ee; --ink-2: #b7bec1; --muted: #8b9397; --line: #2a3033;
-    --basin: #4a94ea; --basin-soft: #17283b; --off: #4a4f50; --accent: #e2662f; --bar: #24548c; --bar-7: #86b6ef;
+    --bg: #0d1011; --surface: #161a1c; --surface-2: #1d2225; --ink: #eef0ee; --ink-2: #b7bec1; --muted: #8b9397; --line: #2a3033; --control: #6f777b;
+    --basin: #4a94ea; --basin-soft: #17283b; --off: #4a4f50; --accent: #e2662f; --bar: #3987e5; --bar-7: #cde2fb; --error: #ef6b63;
     --calm: #3f9e71; --typical: #8c8559;
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 30px rgba(0, 0, 0, 0.35);
     color-scheme: dark;
@@ -42,11 +46,12 @@ h3 { font-size: 1.05rem; font-weight: 700; }
 p { margin: 0; max-width: 68ch; }
 a { color: inherit; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.eyebrow { font-family: var(--mono); font-size: 0.76rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+a[href], button, label[for], input[type="range"] { cursor: pointer; }
+.eyebrow { font-size: 0.95rem; font-weight: 600; color: var(--ink-2); }
 .lead { font-size: 1.1rem; color: var(--ink-2); }
 .sub { color: var(--ink-2); font-size: 0.92rem; }
 .note { font-size: 0.84rem; color: var(--muted); }
-.error { color: var(--vhigh); font-weight: 600; }
+.error { color: var(--error); font-weight: 600; }
 
 /* top bar */
 .top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-block: 1rem; }
@@ -76,15 +81,19 @@ nav.links a:hover { background: var(--surface); color: var(--ink); }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
 .controls { display: flex; flex-wrap: wrap; gap: 0.75rem 1rem; align-items: end; padding: 0.9rem 1rem; }
 .field { display: grid; gap: 0.3rem; font-size: 0.84rem; color: var(--ink-2); position: relative; font-weight: 550; }
-.field input { font: inherit; font-weight: 400; font-size: 1rem; padding: 0.6rem 0.8rem; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); min-height: 44px; }
+.field input { font: inherit; font-weight: 400; font-size: 1rem; padding: 0.6rem 0.8rem; border-radius: 10px; border: 1px solid var(--control); background: var(--bg); color: var(--ink); min-height: 44px; }
+.field input::placeholder { color: var(--muted); opacity: 1; }
 .field input:focus { border-color: var(--basin); outline: none; box-shadow: 0 0 0 3px var(--basin-soft); }
 .grow { flex: 1 1 16rem; }
 .grow input { width: 100%; }
-#results { position: absolute; top: 100%; left: 0; right: 0; z-index: 1000; margin: 0.3rem 0 0; padding: 0.3rem; list-style: none; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); }
-#results button { width: 100%; text-align: left; font: inherit; font-size: 0.92rem; padding: 0.55rem 0.65rem; border: 0; border-radius: 7px; background: none; color: var(--ink); cursor: pointer; }
+#results { position: absolute; top: 100%; left: 0; right: 0; z-index: 1000; margin: 0.3rem 0 0; padding: 0.3rem; list-style: none; background: var(--surface); border: 1px solid var(--control); border-radius: 10px; box-shadow: var(--shadow); }
+#results button { width: 100%; text-align: left; font: inherit; font-size: 0.92rem; padding: 0.55rem 0.65rem; border: 0; border-radius: 7px; background: none; color: var(--ink); }
 #results button:hover, #results button:focus-visible { background: var(--surface-2); }
-.btn { font: inherit; font-size: 0.92rem; font-weight: 600; padding: 0.6rem 1rem; min-height: 44px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; transition: border-color 0.15s, background-color 0.15s; }
+#results button:active { box-shadow: inset 0 0 0 2px var(--control); }
+#results .sub { padding: 0.55rem 0.65rem; }
+.btn { font: inherit; font-size: 0.92rem; font-weight: 600; padding: 0.6rem 1rem; min-height: 44px; border-radius: 10px; border: 1px solid var(--control); background: var(--surface); color: var(--ink); transition: border-color 0.15s, background-color 0.15s; }
 .btn:hover { border-color: var(--ink-2); }
+.btn:active { background: var(--line); }
 .btn.primary { background: var(--basin); border-color: var(--basin); color: #fff; }
 .btn.primary:hover { filter: brightness(1.08); }
 .btn.small { min-height: 34px; padding: 0.35rem 0.75rem; font-size: 0.84rem; }
@@ -93,7 +102,7 @@ nav.links a:hover { background: var(--surface); color: var(--ink); }
 .shortcuts { display: grid; gap: 0.45rem; padding-block: 0.9rem 0.8rem; }
 .shortcuts .label { font-size: 0.86rem; color: var(--ink-2); font-weight: 600; }
 .chips { display: flex; gap: 0.45rem; overflow-x: auto; padding: 0.15rem 0.1rem 0.5rem; scrollbar-width: thin; }
-.chip { flex: none; font: inherit; font-size: 0.85rem; padding: 0.45rem 0.85rem; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; white-space: nowrap; transition: border-color 0.15s, background-color 0.15s; }
+.chip { flex: none; font: inherit; font-size: 0.85rem; padding: 0.45rem 0.85rem; border-radius: 999px; border: 1px solid var(--control); background: var(--surface); color: var(--ink); white-space: nowrap; transition: border-color 0.15s, background-color 0.15s; }
 .chip:hover { border-color: var(--basin); }
 .chip[aria-pressed="true"] { background: var(--basin); border-color: var(--basin); color: #fff; }
 
@@ -191,6 +200,11 @@ ul.notes li { background: var(--surface); border: 1px solid var(--line); border-
 .avatar { flex: none; width: 3rem; height: 3rem; border-radius: 50%; display: grid; place-items: center; font-weight: 800; color: #fff; background: linear-gradient(135deg, var(--basin), var(--calm)); }
 .member .who { font-weight: 700; }
 footer.wrap { padding-block: 3rem 3rem; font-size: 0.82rem; color: var(--muted); display: grid; gap: 0.4rem; }
+/* touch: every control at least 44px tall; inline text links are exempt */
+@media (pointer: coarse) {
+  .chip, .btn.small, #results button, input[type="range"] { min-height: 44px; }
+  .leaflet-touch .leaflet-bar a { width: 44px; height: 44px; line-height: 44px; }
+}
 </style>
 </head>
 <body>
@@ -212,14 +226,14 @@ footer.wrap { padding-block: 3rem 3rem; font-size: 0.82rem; color: var(--muted);
   </svg>
   <div class="eyebrow">Indonesia · banjir sungai · cuaca langsung</div>
   <h1>Seberapa <em>rawan banjir</em><br>tempat ini pada hari itu?</h1>
-  <p class="lead">Cari sebuah tempat atau klik peta, pilih tanggal dari 1950 sampai sembilan hari ke depan, lalu lihat seberapa rawan banjir unit hidrologi di tempat itu dibandingkan dengan semua hari dalam catatannya sendiri. Cuaca diambil langsung dari Open-Meteo.</p>
+  <p class="lead">Cari tempat atau klik peta, pilih tanggal dari 1950 sampai sembilan hari ke depan, lalu lihat seberapa rawan banjir unit hidrologi di tempat itu dibandingkan dengan semua hari dalam catatannya sendiri. Data cuacanya diambil langsung dari Open-Meteo.</p>
   <div class="stats" id="stats"></div>
 </header>
 
 <main>
 <section class="wrap" id="alat" aria-label="Alat What-If">
   <div class="card controls">
-    <div class="field grow">
+    <div class="field grow" id="search">
       <label for="q">Tempat di Indonesia</label>
       <input id="q" type="search" placeholder="mis. Bekasi, Samarinda, Palembang" autocomplete="off">
       <ul id="results" hidden></ul>
@@ -238,9 +252,9 @@ footer.wrap { padding-block: 3rem 3rem; font-size: 0.82rem; color: var(--muted);
   <div class="work">
     <div class="mapbox">
       <div id="map" role="application" aria-label="Peta unit hidrologi di Indonesia. Klik sebuah unit berwarna biru untuk melihat hasilnya."></div>
-      <p class="note">Unit hidrologi adalah satuan HydroBASINS level 6 beserta seluruh wilayah hulunya, bukan DAS resmi. Unit yang dipilih diwarnai sesuai hasilnya.</p>
+      <p class="note">Unit hidrologi adalah satuan HydroBASINS level 6 beserta seluruh wilayah hulunya. Sebuah unit bisa berupa daerah tangkapan satu sungai atau gabungan beberapa daerah tangkapan pesisir kecil, dan unit ini tidak sama dengan DAS resmi. Unit yang dipilih diwarnai sesuai hasilnya.</p>
     </div>
-    <div class="card panel" id="panel" aria-live="polite"></div>
+    <div class="card panel" id="panel" aria-live="polite"><p class="sub">Memuat peta dan data unit…</p></div>
   </div>
 </section>
 
@@ -272,7 +286,7 @@ footer.wrap { padding-block: 3rem 3rem; font-size: 0.82rem; color: var(--muted);
 <footer class="wrap">
   <div>Data cuaca dari <a href="https://open-meteo.com/">Open-Meteo.com</a> (CC BY 4.0): reanalisis ERA5 dan ERA5-Land (Copernicus Climate Change Service) serta prakiraan ECMWF IFS. Catatan banjir: DELUGE (CC BY 4.0), yang disusun dari peta Global Flood Database, UNOSAT dan WorldFloods, serta Groundsource (CC BY 4.0) untuk banjir yang diberitakan. Unit: HydroBASINS / HydroATLAS (CC BY 4.0). Peta: © kontributor OpenStreetMap. Animasi: Motion (MIT).</div>
   <div>Halaman pendamping: <a href="atlas/">Indonesia Blind Spot Atlas</a>, peta seberapa jauh unit-unit di Indonesia dari data pos duga air terbuka.</div>
-  <div>Untuk penelitian dan pendidikan. Bukan layanan peringatan banjir: dalam keadaan darurat, ikuti BMKG dan BNPB.</div>
+  <div>Halaman ini dibuat untuk penelitian dan pendidikan, dan bukan layanan peringatan banjir. Dalam keadaan darurat, ikuti arahan BMKG dan BNPB.</div>
 </footer>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>

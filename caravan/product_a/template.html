@@ -5,18 +5,21 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <!--LEAFLET_CSS-->
 <style>
-/* Layout: one editorial column (max 74rem): thesis + hero figure, a wide map band with a detail rail, then evidence tables and method notes. */
+/* Layout: one editorial column (max 74rem): thesis + hero figure, a wide map band with a detail rail, then evidence tables and method notes.
+   Type: Archivo, for its width axis: condensed for the hero figure, normal for reading. IBM Plex Mono only for unit IDs.
+   Color: neutral paper, one blue ramp for distance (light = close to the reference data), one orange accent for Indonesia, flood outlines and focus.
+   Radius: pills for choice controls (segmented switch, map buttons), 6px for panels and tables. Shadow only on floating tooltips. Motion: map pan and zoom only. */
 :root {
-  --bg: #f6f7f4; --surface: #ffffff; --ink: #101417; --ink-2: #4a5257; --muted: #737b80; --line: #dde1dc;
+  --bg: #f6f7f4; --surface: #ffffff; --ink: #101417; --ink-2: #4a5257; --muted: #646c71; --line: #dde1dc; --control: #7d8489;
   --sea: #eceeea; --land: #d3d7cf; --edge: #f6f7f4;
-  --accent: #eb6834; --bar: #2a78d6;
+  --accent: #dc5b27; --bar: #2a78d6;
   --r0: #cde2fb; --r1: #86b6ef; --r2: #3987e5; --r3: #1c5cab; --r4: #0d366b;
   --font: "Archivo", system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #0e1112; --surface: #161a1c; --ink: #eef0ee; --ink-2: #b7bec1; --muted: #8b9397; --line: #2a3033;
+    --bg: #0e1112; --surface: #161a1c; --ink: #eef0ee; --ink-2: #b7bec1; --muted: #8b9397; --line: #2a3033; --control: #6f777b;
     --sea: #121617; --land: #2b3032; --edge: #121617;
     --accent: #d95926; --bar: #3987e5;
     --r0: #104281; --r1: #1c5cab; --r2: #3987e5; --r3: #86b6ef; --r4: #cde2fb;
@@ -24,7 +27,7 @@
   }
 }
 :root[data-theme="dark"] {
-  --bg: #0e1112; --surface: #161a1c; --ink: #eef0ee; --ink-2: #b7bec1; --muted: #8b9397; --line: #2a3033;
+  --bg: #0e1112; --surface: #161a1c; --ink: #eef0ee; --ink-2: #b7bec1; --muted: #8b9397; --line: #2a3033; --control: #6f777b;
   --sea: #121617; --land: #2b3032; --edge: #121617;
   --accent: #d95926; --bar: #3987e5;
   --r0: #104281; --r1: #1c5cab; --r2: #3987e5; --r3: #86b6ef; --r4: #cde2fb;
@@ -39,12 +42,14 @@ h2 { font-size: clamp(1.4rem, 2.6vw, 1.9rem); line-height: 1.15; font-weight: 70
 h3 { font-size: 1.05rem; font-weight: 700; }
 p { margin: 0; max-width: 65ch; }
 .stack { display: grid; gap: 1rem; }
-.eyebrow { font-family: var(--mono); font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.eyebrow { font-size: 0.95rem; font-weight: 600; color: var(--ink-2); }
 .lead { font-size: 1.12rem; color: var(--ink-2); }
 .muted { color: var(--muted); }
 .mono { font-family: var(--mono); font-size: 0.85em; }
 a { color: inherit; text-underline-offset: 2px; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+a[href], button, summary, label[for], label:has(> input[type="checkbox"]) { cursor: pointer; }
+:disabled, [aria-disabled="true"] { cursor: not-allowed; }
 
 /* header + figures */
 header.wrap { padding-block: 3rem 0; display: grid; gap: 1.25rem; }
@@ -67,12 +72,14 @@ header.wrap { padding-block: 3rem 0; display: grid; gap: 1.25rem; }
 
 /* map band */
 .controls { display: flex; flex-wrap: wrap; gap: 0.75rem 1.5rem; align-items: center; }
-.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 3px; background: var(--surface); flex-wrap: wrap; }
+.seg { display: inline-flex; border: 1px solid var(--control); border-radius: 999px; padding: 3px; background: var(--surface); flex-wrap: wrap; }
 .seg input { position: absolute; opacity: 0; pointer-events: none; }
-.seg label { padding: 0.35rem 0.85rem; border-radius: 999px; cursor: pointer; font-size: 0.92rem; color: var(--ink-2); }
+.seg label { padding: 0.35rem 0.85rem; border-radius: 999px; font-size: 0.92rem; color: var(--ink-2); }
+.seg input:not(:checked) + label:hover { background: var(--line); color: var(--ink); }
 .seg input:checked + label { background: var(--ink); color: var(--bg); }
 .seg input:focus-visible + label { outline: 2px solid var(--accent); outline-offset: 1px; }
-.check { display: inline-flex; gap: 0.5rem; align-items: center; font-size: 0.92rem; color: var(--ink-2); cursor: pointer; }
+.check { display: inline-flex; gap: 0.5rem; align-items: center; font-size: 0.92rem; color: var(--ink-2); }
+.check:hover { color: var(--ink); }
 .check input { accent-color: var(--accent); width: 1rem; height: 1rem; }
 .legend { display: flex; flex-wrap: wrap; gap: 0.4rem 1.1rem; align-items: center; font-size: 0.85rem; color: var(--ink-2); }
 .legend .title { color: var(--muted); width: 100%; font-size: 0.8rem; }
@@ -98,7 +105,7 @@ header.wrap { padding-block: 3rem 0; display: grid; gap: 1.25rem; }
 dl.facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.3rem 0.9rem; margin: 0; font-size: 0.9rem; }
 dl.facts dt { color: var(--muted); }
 dl.facts dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.panel h4 { margin: 0; font-size: 0.8rem; font-family: var(--mono); font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.panel h4 { margin: 0; font-size: 0.92rem; font-weight: 700; color: var(--ink-2); }
 .panel ul { margin: 0; padding-left: 1.1rem; display: grid; gap: 0.3rem; font-size: 0.9rem; }
 .panel .note { font-size: 0.88rem; color: var(--ink-2); }
 @media (max-width: 900px) { .mapgrid { grid-template-columns: 1fr; } }
@@ -131,14 +138,23 @@ table { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
 th, td { text-align: left; padding: 0.55rem 0.75rem 0.55rem 0; border-bottom: 1px solid var(--line); vertical-align: top; }
 th { font-weight: 600; color: var(--ink-2); font-size: 0.82rem; }
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-button.show { font: inherit; font-size: 0.82rem; padding: 0.15rem 0.6rem; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
+button.show { font: inherit; font-size: 0.82rem; padding: 0.15rem 0.6rem; border-radius: 999px; border: 1px solid var(--control); background: var(--surface); color: var(--ink); }
 button.show:hover { border-color: var(--ink-2); }
+button.show:active { background: var(--line); }
 details { font-size: 0.92rem; }
-summary { cursor: pointer; color: var(--ink-2); }
+summary { color: var(--ink-2); }
+summary:hover { color: var(--ink); text-decoration: underline; }
 ol.steps { margin: 0; padding-left: 1.3rem; display: grid; gap: 0.6rem; max-width: 70ch; }
 ul.limits { margin: 0; padding-left: 1.2rem; display: grid; gap: 0.45rem; max-width: 70ch; }
 footer.wrap { padding-block: 2.5rem 3rem; color: var(--muted); font-size: 0.85rem; }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; } }
+/* touch: every control at least 44px tall; inline text links are exempt */
+@media (pointer: coarse) {
+  .seg label, .check, button.show, .bar-row { min-height: 44px; }
+  .seg label { display: inline-flex; align-items: center; }
+  summary { padding-block: 0.7rem; }
+  .leaflet-touch .leaflet-bar a { width: 44px; height: 44px; line-height: 44px; }
+}
 </style>
 
 <header class="wrap">
@@ -156,9 +172,10 @@ footer.wrap { padding-block: 2.5rem 3rem; color: var(--muted); font-size: 0.85re
   </div>
 </header>
 
+<main>
 <section class="wrap stack" aria-labelledby="h-sens">
   <h2 id="h-sens">Seberapa kokoh angka itu?</h2>
-  <p>Sebuah unit dihitung “di luar” bila jaraknya ke DAS acuan terdekat melebihi ambang, yaitu persentil ke-95 jarak antartetangga di dalam data acuan. Ambang itu sebuah pilihan, dan angkanya ikut berubah bila ambang dilonggarkan:</p>
+  <p>Sebuah unit dihitung "di luar" bila jaraknya ke DAS acuan terdekat melebihi ambang, yaitu persentil ke-95 jarak antartetangga di dalam data acuan. Ambang itu sebuah pilihan, dan angkanya ikut berubah bila ambang dilonggarkan:</p>
   <div class="tbl" style="max-width: 34rem"><table id="sens-table"><thead><tr><th>Ambang</th><th class="num">Lahan di luar</th><th class="num">Penduduk di luar</th></tr></thead><tbody></tbody></table></div>
   <p class="muted" id="sens-note"></p>
   <h3>Yang tidak bergantung pada ambang</h3>
@@ -173,11 +190,11 @@ footer.wrap { padding-block: 2.5rem 3rem; color: var(--muted); font-size: 0.85re
       <input type="radio" name="mode" id="mode-gauge" value="gauge" checked><label for="mode-gauge">Data pos duga air</label>
       <input type="radio" name="mode" id="mode-sat" value="sat"><label for="mode-sat">Catatan banjir satelit</label>
     </div>
-    <label class="check"><input type="checkbox" id="show-floods"> Tampilkan batas sistem sungai dengan banjir besar yang dipetakan MODIS, 2002–2016</label>
+    <label class="check"><input type="checkbox" id="show-floods"> Tampilkan batas sistem sungai dengan banjir besar yang dipetakan MODIS, 2002 sampai 2016</label>
   </div>
   <div class="legend" id="legend" aria-label="Legenda peta"></div>
   <div class="mapgrid">
-    <div id="map" role="img" aria-label="Peta unit hidrologi Indonesia yang diwarnai menurut jarak ke DAS acuan yang paling mirip. Tabel-tabel di bawah memuat informasi yang sama."></div>
+    <div id="map" role="application" aria-label="Peta unit hidrologi Indonesia yang diwarnai menurut jarak ke DAS acuan yang paling mirip. Tabel-tabel di bawah memuat informasi yang sama."></div>
     <aside class="panel" id="panel" aria-live="polite"></aside>
   </div>
 </section>
@@ -214,8 +231,8 @@ footer.wrap { padding-block: 2.5rem 3rem; color: var(--muted); font-size: 0.85re
   <ol class="steps" id="steps"></ol>
   <h3>Apa yang tidak ditunjukkan atlas ini</h3>
   <ul class="limits">
-    <li>Atlas ini mengukur seberapa berbeda sebuah unit dari data acuan, bukan seberapa baik sebuah model bekerja di sana. Kemiripan yang rendah berarti lebih sedikit yang bisa dipelajari model; itu tidak membuktikan bahwa model gagal.</li>
-    <li>Jarak atribut belum terbukti berarti prediksi yang lebih buruk. Uji pada produk pendamping, Indonesia Flood What-If, menemukan bahwa model yang dilatih hanya dengan data dari luar daerah tropis memeringkat hari banjir di Indonesia sama baiknya dengan model penuh (selisih +0,001). Jadi sinyal basah-atau-kering dapat dipindahkan antariklim. Yang tidak dapat dipelajari tanpa pos duga air adalah debit sungai dan besarnya banjir.</li>
+    <li>Atlas ini mengukur seberapa berbeda sebuah unit dari data acuan. Atlas ini tidak mengukur seberapa baik sebuah model bekerja di sana. Kemiripan yang rendah berarti lebih sedikit yang bisa dipelajari model, tetapi itu tidak membuktikan bahwa model gagal.</li>
+    <li>Jarak atribut belum terbukti berarti prediksi yang lebih buruk. Uji pada produk pendamping, Indonesia Flood What-If, menemukan bahwa model yang dilatih hanya dengan data dari luar daerah tropis memeringkat hari banjir di Indonesia sama baiknya dengan model penuh (selisih +0,001). Jadi sinyal basah atau kering dapat dipindahkan antariklim. Yang tidak dapat dipelajari tanpa pos duga air adalah debit sungai dan besarnya banjir.</li>
     <li>Enam dari delapan atribut adalah atribut iklim (curah hujan, suhu, evaporasi potensial, indeks ariditas, indeks kelembapan iklim, tutupan salju) dan saling berkorelasi, sehingga iklim berbobot besar dalam jarak.</li>
     <li>Data acuan tidak memuat kumpulan data terbuka lain seperti CAMELS-IND (India), EStreams (Eropa), dan perluasan komunitas Caravan. Tidak satu pun di antaranya mencakup Indonesia.</li>
     <li>Atribut adalah rata-rata jangka panjang. Bendungan, irigasi, dan perubahan tutupan lahan tidak termasuk.</li>
@@ -232,8 +249,9 @@ footer.wrap { padding-block: 2.5rem 3rem; color: var(--muted); font-size: 0.85re
     <tr><td>Leaflet 1.9.4</td><td>Tampilan peta</td><td>BSD 2-Clause</td></tr>
   </tbody></table></div>
 </section>
+</main>
 
-<footer class="wrap">Dibuat hanya dari data berlisensi terbuka. Nama provinsi mengikuti Natural Earth, yang belum memuat pemekaran provinsi tahun 2012 dan 2022. Halaman pendamping: <a href="https://indonesia-flood-whatif.pages.dev">Indonesia Flood What-If</a>, sebuah model yang dapat Anda beri masukan hujan dan kondisi tanah untuk 123 unit HydroBASINS level 6 di Indonesia.</footer>
+<footer class="wrap">Atlas ini dibuat hanya dari data berlisensi terbuka. Nama provinsi mengikuti Natural Earth, yang belum memuat pemekaran provinsi tahun 2012 dan 2022. Halaman pendamping: <a href="https://indonesia-flood-whatif.pages.dev">Indonesia Flood What-If</a>, sebuah model yang dapat Anda beri masukan hujan dan kondisi tanah untuk 230 unit HydroBASINS level 6 di Indonesia.</footer>
 
 <!--DATA-->
 <!--LEAFLET_JS-->
@@ -284,11 +302,11 @@ footer.wrap { padding-block: 2.5rem 3rem; color: var(--muted); font-size: 0.85re
 
   // ---------- header ----------
   const unitArea = Math.round(S.indonesia.area_km2 / S.indonesia.units / 10) * 10;
-  $("lead").textContent = "Model prakiraan banjir global belajar dari pos duga air yang datanya dibagikan secara terbuka. Dua kumpulan data terbuka, Caravan v1.6 dan GRDC-Caravan, memuat " + nf.format(nRef) + " DAS berpos duga air. Tidak satu pun berada di Indonesia, dan hanya sekitar " + Math.round(S.reference.tropical_share_gauges) + "% berada di daerah tropis. Atlas ini mengukur seberapa jauh tiap unit dari " + nf.format(S.indonesia.units) + " unit hidrologi Indonesia dari DAS yang paling mirip dalam data itu. Unit hidrologi di sini adalah unit HydroBASINS level 9, rata-rata sekitar " + unitArea + " km²; bukan DAS resmi KLHK maupun wilayah sungai PUPR.";
+  $("lead").textContent = "Model prakiraan banjir global belajar dari pos duga air yang datanya dibagikan secara terbuka. Dua kumpulan data terbuka, Caravan v1.6 dan GRDC-Caravan, memuat " + nf.format(nRef) + " DAS berpos duga air. Tidak satu pun berada di Indonesia, dan hanya sekitar " + Math.round(S.reference.tropical_share_gauges) + "% berada di daerah tropis. Atlas ini mengukur seberapa jauh tiap unit dari " + nf.format(S.indonesia.units) + " unit hidrologi Indonesia dari DAS yang paling mirip dalam data itu. Unit hidrologi di sini adalah unit HydroBASINS level 9, rata-rata sekitar " + unitArea + " km². Unit ini bukan DAS resmi KLHK maupun wilayah sungai PUPR.";
   $("hero-figure").append(String(Math.round(O.out_knn.area)), el("span", "%"));
   $("hero-caption").textContent = "lahan Indonesia berada di unit yang jaraknya dari data pos duga air terbuka melebihi ambang. Angka ini bergantung pada metode dan ambang: tiga metode memberi " + aLo + "% sampai " + aHi + "% lahan, dan ambang yang " + SENS[2][0].toLocaleString("id") + " kali lebih longgar memberi " + pct(SENS[2][1]) + ". Lihat tabel kepekaan di bawah.";
   $("t-pop").textContent = Math.round(S.pop_outside_knn_millions) + " juta";
-  $("t-pop-sub").textContent = pLo + "–" + pHi + "% penduduk Indonesia, bergantung pada metode (WorldPop 2020)";
+  $("t-pop-sub").textContent = pLo + "% sampai " + pHi + "% penduduk Indonesia, bergantung pada metode (WorldPop 2020)";
   $("t-zero-sub").textContent = "dari " + nf.format(nRef) + " DAS berpos duga air";
   $("t-sat").textContent = pct(O.out_sat.area);
   $("t-sat-sub").textContent = "uji dan ambang yang sama, terhadap banjir yang dipetakan satelit di negara lain (DELUGE). Pos duga air: " + pct(O.out_knn.area);
@@ -297,7 +315,7 @@ footer.wrap { padding-block: 2.5rem 3rem; color: var(--muted); font-size: 0.85re
   // ---------- scale ----------
   const THR = { gauge: S.reference.knn_threshold, sat: S.sat_threshold };
   const CLASSES = ["Terwakili", "Sedikit di luar", "Di luar", "Jauh di luar", "Sangat jauh di luar"];
-  const BOUNDS = ["sampai 1×", "1–1,5×", "1,5–2×", "2–3×", "lebih dari 3×"];
+  const BOUNDS = ["sampai 1×", "1 sampai 1,5×", "1,5 sampai 2×", "2 sampai 3×", "lebih dari 3×"];
   const bin = r => r <= 1 ? 0 : r <= 1.5 ? 1 : r <= 2 ? 2 : r <= 3 ? 3 : 4;
   let mode = "gauge";
   const ratio = (p, m = mode) => (m === "gauge" ? p.d : p.ds) / THR[m];
@@ -311,7 +329,8 @@ footer.wrap { padding-block: 2.5rem 3rem; color: var(--muted); font-size: 0.85re
   let T = {};
   const readTokens = () => { T = { ramp: [0, 1, 2, 3, 4].map(i => css("--r" + i)), edge: css("--edge"), ink: css("--ink"), accent: css("--accent"), land: css("--land") }; };
   readTokens();
-  const map = L.map("map", { preferCanvas: true, zoomSnap: 0.25, minZoom: 3, maxZoom: 11, zoomControl: false });
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const map = L.map("map", { preferCanvas: true, zoomSnap: 0.25, minZoom: 3, maxZoom: 11, zoomControl: false, zoomAnimation: !still, fadeAnimation: !still, inertia: !still });
   L.control.zoom({ zoomInTitle: "Perbesar", zoomOutTitle: "Perkecil" }).addTo(map);
   map.attributionControl.setPrefix(false).addAttribution("Unit: HydroATLAS · Penduduk: WorldPop · Batas negara: Natural Earth");
   const neigh = L.geoJSON(NB, { interactive: false, style: () => ({ fillColor: T.land, fillOpacity: 1, color: T.land, weight: 0.5 }) }).addTo(map);
@@ -382,7 +401,7 @@ footer.wrap { padding-block: 2.5rem 3rem; color: var(--muted); font-size: 0.85re
     });
     const fl = p.ev > 0 ? "Sistem sungai induknya mengalami " + p.ev + " banjir besar yang dipetakan MODIS: " + p.dt.split(", ").map(day).join(", ") + "."
                         : "Tidak ada banjir besar dalam catatan MODIS untuk sistem sungai induknya. Itu tidak berarti unit ini tidak pernah banjir.";
-    P.append(head, pill, dl, el("h4", "Apa yang membuatnya berbeda"), why, el("h4", "Banjir terpetakan, 2002–2016"), el("p", fl, "note"));
+    P.append(head, pill, dl, el("h4", "Apa yang membuatnya berbeda"), why, el("h4", "Banjir terpetakan, 2002 sampai 2016"), el("p", fl, "note"));
   }
   function select(layer) {
     const prev = selected; selected = layer;
@@ -398,14 +417,14 @@ footer.wrap { padding-block: 2.5rem 3rem; color: var(--muted); font-size: 0.85re
   // how to read it: countries stripped of their own gauges score like Indonesia, and some score high even with them
   const span = a => { const v = a.map(Math.round); return Math.min(...v) + "% sampai " + Math.max(...v) + "%"; };
   const hi = cal.filter(c => c.area_removed >= 60), lo = cal.filter(c => c.area_removed < 60), strict = cal.filter(c => c.area_in >= 50);
-  $("cal-read").textContent = "Cara membacanya: negara yang pos duga airnya dikeluarkan jatuh di kisaran yang sama dengan Indonesia. " + listJoin(hi.map(c => name(c.country))) + " berada di " + span(hi.map(c => c.area_removed)) + " setelah pos duga air mereka dikeluarkan" + (lo.length ? "; " + lo.length + " negara lainnya di " + span(lo.map(c => c.area_removed)) : "") + ". Ukuran ini juga ketat untuk daerah pegunungan dan iklim yang tidak lazim: " + listJoin(strict.map(c => name(c.country))) + " tetap " + listJoin(strict.map(c => pct(c.area_in))) + " di luar walaupun pos duga air mereka sendiri ada di dalam data. Jadi angka " + pct(idnArea) + " terutama menyatakan bahwa Indonesia tidak menyumbang satu pun pos duga air ke data terbuka, dan itu memang fakta. Angka itu tidak menyatakan bahwa Indonesia lebih jauh dari data daripada negara lain yang pos duga airnya dikeluarkan.";
+  $("cal-read").textContent = "Negara yang pos duga airnya dikeluarkan jatuh di kisaran yang sama dengan Indonesia. " + listJoin(hi.map(c => name(c.country))) + " berada di " + span(hi.map(c => c.area_removed)) + " setelah pos duga air mereka dikeluarkan" + (lo.length ? "; " + lo.length + " negara lainnya di " + span(lo.map(c => c.area_removed)) : "") + ". Ukuran ini juga ketat untuk daerah pegunungan dan iklim yang tidak lazim: " + listJoin(strict.map(c => name(c.country))) + " tetap " + listJoin(strict.map(c => pct(c.area_in))) + " di luar walaupun pos duga air mereka sendiri ada di dalam data. Jadi angka " + pct(idnArea) + " terutama menyatakan bahwa Indonesia tidak menyumbang satu pun pos duga air ke data terbuka. Angka itu tidak menyatakan bahwa Indonesia lebih jauh dari data daripada negara lain yang pos duga airnya dikeluarkan.";
   const IDN = { country: "Indonesia", units: S.indonesia.units, gauges: 0, area_in: idnArea, area_removed: idnArea, idn: true };
   const rows = cal.concat([IDN]).sort((a, b) => b.area_removed - a.area_removed);
   const bars = $("bars"), readout = $("bar-readout");
   const say = c => { readout.textContent = c.idn ? "Indonesia: " + pct(c.area_in) + " lahannya di luar. Indonesia tidak punya pos duga air di dalam data." : name(c.country) + ": " + pct(c.area_in) + " lahannya di luar dengan " + nf.format(c.gauges) + " pos duga airnya sendiri di dalam data, " + pct(c.area_removed) + " setelah dikeluarkan."; };
   rows.forEach(c => {
     const row = el("div", null, "bar-row" + (c.idn ? " idn" : ""));
-    row.tabIndex = 0;
+    row.tabIndex = 0; row.setAttribute("role", "img");
     row.setAttribute("aria-label", c.idn ? "Indonesia, " + pct(c.area_in) + " lahan di luar" : name(c.country) + ", " + pct(c.area_in) + " dengan pos duga air sendiri, " + pct(c.area_removed) + " tanpa");
     const track = el("div", null, "bar-track");
     if (c.idn) { const d = el("span", null, "dot idn"); d.style.left = c.area_in + "%"; track.append(d); }
@@ -423,7 +442,7 @@ footer.wrap { padding-block: 2.5rem 3rem; color: var(--muted); font-size: 0.85re
   axis.append(el("div", "proporsi lahan di luar cakupan"), ticks, el("div")); bars.append(axis);
   say(IDN);
   const ct = $("cal-table").tBodies[0];
-  rows.forEach(c => { const tr = el("tr"); tr.append(el("td", name(c.country)), el("td", nf.format(c.units), "num"), el("td", nf.format(c.gauges), "num"), el("td", pct(c.area_in), "num"), el("td", c.idn ? "–" : pct(c.area_removed), "num")); ct.append(tr); });
+  rows.forEach(c => { const tr = el("tr"); tr.append(el("td", name(c.country)), el("td", nf.format(c.units), "num"), el("td", nf.format(c.gauges), "num"), el("td", pct(c.area_in), "num"), el("td", c.idn ? "-" : pct(c.area_removed), "num")); ct.append(tr); });
 
   // ---------- comparison table ----------
   const dt = $("diff-table").tBodies[0];
@@ -444,7 +463,7 @@ footer.wrap { padding-block: 2.5rem 3rem; color: var(--muted); font-size: 0.85re
   S.top_pop_outside.forEach(r => {
     const tr = el("tr"), btn = el("button", "Lihat di peta", "show");
     btn.type = "button";
-    btn.addEventListener("click", () => { const l = byId.get(r.HYBAS_ID); if (!l) return; select(l); map.flyToBounds(l.getBounds(), { maxZoom: 9, duration: 0.8 }); $("map").scrollIntoView({ behavior: "smooth", block: "center" }); });
+    btn.addEventListener("click", () => { const l = byId.get(r.HYBAS_ID); if (!l) return; select(l); map.flyToBounds(l.getBounds(), { maxZoom: 9, duration: 0.8, animate: !still }); $("map").scrollIntoView({ behavior: still ? "auto" : "smooth", block: "center" }); });
     tr.append(el("td", String(r.HYBAS_ID), "mono"), el("td", isl(r.island) + " · " + r.province), el("td", people(r.pop), "num"), el("td", fx(r.ratio, 2) + "×", "num"), el("td", name(r.analog_country)), el("td", null)); tr.lastChild.append(btn); tt.append(tr);
   });
 
