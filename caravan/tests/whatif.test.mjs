@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { plan, requestUrl, inputsFrom, makeModel, features, percentile, levelOf, findBasin, findBasins,
-         cellKey, cellPoints, localUrl, rain7From, rainShare } from "../site/whatif.js";
+         cellKey, cellPoints, localUrl, rain7From, rainShare, zoneLift } from "../site/whatif.js";
 
 const site = JSON.parse(readFileSync(new URL("../site/data/basins.json", import.meta.url)));
 const model = makeModel(JSON.parse(readFileSync(new URL("../site/data/model.json", import.meta.url))));
@@ -66,6 +66,14 @@ check("local rain: cell, sample points, request and share of days", () => {
   assert.equal(rainShare(cells, "-25,427", 0), 0);
   assert.equal(rainShare(cells, "-25,427", 9999), 1);
   assert.equal(rainShare(cells, "0,0", 10), null);                 // no such cell
+});
+check("percentage bands: shares add up and match the tested levels", () => {
+  const sat = site.bands.satellite;
+  assert.ok(Math.abs(zoneLift(sat, 0, 1).share - 1) < 0.005);
+  assert.ok(Math.abs(zoneLift(sat, 0.8, 1).share - site.reach.Elevated) < 0.005);
+  assert.ok(Math.abs(zoneLift(sat, 0.99, 1).share - site.reach["Very high"]) < 0.005);
+  assert.ok(Math.abs(zoneLift(sat, 0, 0.7).lift - (sat.bands[0].flood_share + sat.bands[1].flood_share) / 0.7) < 1e-9);
+  for (const t of Object.values(site.bands)) assert.ok(zoneLift(t, 0, 0.7).lift < 1 && zoneLift(t, 0.99, 1).lift > 3);
 });
 console.log(failures ? `${failures} failing` : "all passed");
 process.exit(failures ? 1 : 0);

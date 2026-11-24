@@ -1,0 +1,124 @@
+{
+ "satellite": {
+  "flood_days": 416,
+  "bands": [
+   {
+    "band": "0.00-0.50",
+    "flood_share": 0.08173,
+    "lift": 0.16
+   },
+   {
+    "band": "0.50-0.70",
+    "flood_share": 0.18269,
+    "lift": 0.91
+   },
+   {
+    "band": "0.70-0.80",
+    "flood_share": 0.19231,
+    "lift": 1.92
+   },
+   {
+    "band": "0.80-0.90",
+    "flood_share": 0.21394,
+    "lift": 2.14
+   },
+   {
+    "band": "0.90-0.95",
+    "flood_share": 0.13702,
+    "lift": 2.74
+   },
+   {
+    "band": "0.95-0.99",
+    "flood_share": 0.13221,
+    "lift": 3.31
+   },
+   {
+    "band": "0.99-1.00",
+    "flood_share": 0.0601,
+    "lift": 6.01
+   }
+  ]
+ },
+ "news 2002-2016": {
+  "flood_days": 8320,
+  "base_rate": 0.0123,
+  "bands": [
+   {
+    "band": "0.00-0.50",
+    "flood_share": 0.13966,
+    "lift": 0.28
+   },
+   {
+    "band": "0.50-0.70",
+    "flood_share": 0.17776,
+    "lift": 0.86
+   },
+   {
+    "band": "0.70-0.80",
+    "flood_share": 0.1345,
+    "lift": 1.35
+   },
+   {
+    "band": "0.80-0.90",
+    "flood_share": 0.19243,
+    "lift": 1.94
+   },
+   {
+    "band": "0.90-0.95",
+    "flood_share": 0.13113,
+    "lift": 2.64
+   },
+   {
+    "band": "0.95-0.99",
+    "flood_share": 0.16118,
+    "lift": 4.07
+   },
+   {
+    "band": "0.99-1.00",
+    "flood_share": 0.06334,
+    "lift": 6.37
+   }
+  ]
+ },
+ "news 2017-2026": {
+  "flood_days": 50091,
+  "base_rate": 0.1226,
+  "bands": [
+   {
+    "band": "0.00-0.50",
+    "flood_share": 0.23809,
+    "lift": 0.48
+   },
+   {
+    "band": "0.50-0.70",
+    "flood_share": 0.22014,
+    "lift": 1.06
+   },
+   {
+    "band": "0.70-0.80",
+    "flood_share": 0.13911,
+    "lift": 1.4
+   },
+   {
+    "band": "0.80-0.90",
+    "flood_share": 0.16867,
+    "lift": 1.7
+   },
+   {
+    "band": "0.90-0.95",
+    "flood_share": 0.10263,
+    "lift": 2.07
+   },
+   {
+    "band": "0.95-0.99",
+    "flood_share": 0.09988,
+    "lift": 2.52
+   },
+   {
+    "band": "0.99-1.00",
+    "flood_share": 0.03148,
+    "lift": 3.18
+   }
+  ]
+ }
+}
