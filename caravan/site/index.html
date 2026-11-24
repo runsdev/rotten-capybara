@@ -4,25 +4,28 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Indonesia Flood What-If Live</title>
-<meta name="description" content="Seberapa rawan banjir sebuah unit hidrologi di Indonesia pada tanggal tertentu? Cuaca langsung dari Open-Meteo dan model yang dilatih dengan 43.545 banjir yang terpetakan satelit.">
+<meta name="description" content="Seberapa rawan banjir sebuah unit hidrologi di Indonesia pada tanggal tertentu? Cuacanya diambil langsung dari Open-Meteo, dan modelnya dilatih dengan 43.545 hari banjir yang terpetakan satelit.">
+<link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
-/* Layout: one working band (controls above a map + result rail), then method notes in a reading column. */
+/* Layout: one working band (controls above a map + result rail), then method notes in a reading column.
+   Type: Archivo only, for its width axis: condensed for the big figure, normal for reading.
+   Color: neutral paper, blue for water and data, one orange accent for "the chosen point" and focus, the four level colors only for levels.
+   Radius 6-8px, shadow only on the floating search list. Motion: the loading spinner and the map's own pan and zoom, both off under reduced motion. */
 :root {
-  --bg: #f6f7f4; --surface: #ffffff; --ink: #101417; --ink-2: #4a5257; --muted: #737b80; --line: #dde1dc;
-  --basin: #2a78d6; --off: #b9bdb6; --accent: #eb6834; --bar: #9ec5f4; --bar-7: #2a78d6;
+  --bg: #f6f7f4; --surface: #ffffff; --ink: #101417; --ink-2: #4a5257; --muted: #646c71; --line: #dde1dc; --control: #7d8489;
+  --basin: #2a78d6; --off: #b9bdb6; --accent: #dc5b27; --bar: #3987e5; --bar-7: #0d366b; --error: #d03b3b;
   --typical: #c3c2b7; --elevated: #fab219; --high: #ec835a; --vhigh: #d03b3b;
   --font: "Archivo", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0e1112; --surface: #161a1c; --ink: #eef0ee; --ink-2: #b7bec1; --muted: #8b9397; --line: #2a3033;
-    --basin: #3987e5; --off: #4a4f50; --accent: #d95926; --bar: #1c5cab; --bar-7: #86b6ef; --typical: #6b6f70;
+    --bg: #0e1112; --surface: #161a1c; --ink: #eef0ee; --ink-2: #b7bec1; --muted: #8b9397; --line: #2a3033; --control: #6f777b;
+    --basin: #3987e5; --off: #4a4f50; --accent: #d95926; --bar: #3987e5; --bar-7: #cde2fb; --typical: #6b6f70; --error: #ef6b63;
     color-scheme: dark;
   }
 }
@@ -30,22 +33,28 @@
 body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 16px; line-height: 1.55; }
 .wrap { max-width: 76rem; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
 header.wrap { padding-block: 2.5rem 1rem; display: grid; gap: 0.75rem; }
-.eyebrow { font-family: var(--mono); font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.eyebrow { font-size: 0.95rem; font-weight: 600; color: var(--ink-2); }
 h1 { margin: 0; font-size: clamp(2rem, 4.4vw, 3.2rem); line-height: 1.05; font-weight: 750; font-stretch: 82%; text-wrap: balance; }
 h2 { margin: 0; font-size: 1.35rem; font-weight: 700; font-stretch: 88%; }
 p { margin: 0; max-width: 68ch; }
 .lead { font-size: 1.1rem; color: var(--ink-2); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+a[href], button, summary, label[for], input[type="range"] { cursor: pointer; }
+:disabled, [aria-disabled="true"] { cursor: not-allowed; }
 
 .controls { display: flex; flex-wrap: wrap; gap: 0.75rem 1rem; align-items: end; padding-block: 0.5rem 1rem; }
 .field { display: grid; gap: 0.3rem; font-size: 0.88rem; color: var(--ink-2); position: relative; }
-.field input { font: inherit; font-size: 1rem; padding: 0.5rem 0.7rem; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+.field input { font: inherit; font-size: 1rem; padding: 0.5rem 0.7rem; border-radius: 6px; border: 1px solid var(--control); background: var(--surface); color: var(--ink); }
 #q { width: min(26rem, 80vw); }
-#results { position: absolute; top: 100%; left: 0; right: 0; z-index: 1000; margin: 0.2rem 0 0; padding: 0.25rem; list-style: none; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 6px 18px rgba(0,0,0,0.12); }
-#results button { width: 100%; text-align: left; font: inherit; font-size: 0.92rem; padding: 0.45rem 0.6rem; border: 0; border-radius: 4px; background: none; color: var(--ink); cursor: pointer; }
-#results button:hover, #results button:focus-visible { background: var(--bg); }
-.btn { font: inherit; font-size: 0.9rem; padding: 0.5rem 0.85rem; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
+#results { position: absolute; top: 100%; left: 0; right: 0; z-index: 1000; margin: 0.2rem 0 0; padding: 0.25rem; list-style: none; background: var(--surface); border: 1px solid var(--control); border-radius: 6px; box-shadow: 0 6px 18px rgba(0,0,0,0.12); }
+#results button { width: 100%; text-align: left; font: inherit; font-size: 0.92rem; padding: 0.45rem 0.6rem; border: 0; border-radius: 4px; background: none; color: var(--ink); }
+#results button:hover, #results button:focus-visible { background: var(--line); }
+#results button:active { box-shadow: inset 0 0 0 2px var(--control); }
+.field input::placeholder { color: var(--muted); opacity: 1; }
+#results .sub { padding: 0.45rem 0.6rem; }
+.btn { font: inherit; font-size: 0.9rem; padding: 0.5rem 0.85rem; border-radius: 6px; border: 1px solid var(--control); background: var(--surface); color: var(--ink); }
 .btn:hover { border-color: var(--ink-2); }
+.btn:active { background: var(--line); }
 .source-hint { font-size: 0.82rem; color: var(--muted); }
 
 .work { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 1.25rem; align-items: start; }
@@ -59,17 +68,18 @@ p { margin: 0; max-width: 68ch; }
 .level .dot { width: 0.9rem; height: 0.9rem; border-radius: 50%; display: inline-block; }
 .figure { font-size: clamp(2.6rem, 6vw, 3.6rem); font-weight: 800; font-stretch: 75%; line-height: 1; }
 .figure small { font-size: 0.42em; font-weight: 600; font-stretch: 90%; }
-dl.facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.3rem 1rem; margin: 0; font-size: 0.92rem; }
+dl.facts { display: grid; grid-template-columns: fit-content(45%) minmax(0, 1fr); gap: 0.3rem 1rem; margin: 0; font-size: 0.92rem; }
 dl.facts dt { color: var(--muted); }
 dl.facts dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 .note { font-size: 0.84rem; color: var(--muted); }
-.error { color: var(--vhigh); font-weight: 600; }
+.error { color: var(--error); font-weight: 600; }
 canvas#rain { width: 100%; height: 120px; display: block; }
 .slider { display: grid; gap: 0.2rem; }
 .slider .top { display: flex; justify-content: space-between; gap: 1rem; font-size: 0.9rem; }
 .slider output { font-weight: 700; font-variant-numeric: tabular-nums; }
 .slider input { width: 100%; accent-color: var(--basin); }
-details summary { cursor: pointer; color: var(--ink-2); font-size: 0.92rem; }
+details summary { color: var(--ink-2); font-size: 0.92rem; }
+details summary:hover { color: var(--ink); text-decoration: underline; }
 .spinner { width: 1rem; height: 1rem; border: 2px solid var(--line); border-top-color: var(--basin); border-radius: 50%; display: inline-block; animation: spin 0.8s linear infinite; vertical-align: -2px; margin-right: 0.4rem; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
@@ -77,19 +87,26 @@ section.wrap { padding-block: 2.5rem 0.5rem; display: grid; gap: 0.75rem; }
 ul.notes { margin: 0; padding-left: 1.2rem; display: grid; gap: 0.4rem; max-width: 72ch; }
 footer.wrap { padding-block: 2rem 3rem; font-size: 0.82rem; color: var(--muted); display: grid; gap: 0.35rem; }
 footer a, section a { color: inherit; }
+/* touch: every control at least 44px tall; inline text links are exempt */
+@media (pointer: coarse) {
+  .btn, .field input, #results button, input[type="range"] { min-height: 44px; }
+  details summary { padding-block: 0.7rem; }
+  .leaflet-touch .leaflet-bar a { width: 44px; height: 44px; line-height: 44px; }
+}
 </style>
 </head>
 <body>
 <header class="wrap">
   <div class="eyebrow">Indonesia · banjir sungai · cuaca langsung</div>
   <h1>Indonesia Flood What-If</h1>
-  <p class="lead">Cari sebuah tempat atau klik peta, pilih tanggal dari 1950 sampai sembilan hari ke depan, lalu lihat seberapa rawan banjir unit hidrologi di tempat itu. Data cuaca diambil langsung dari Open-Meteo; modelnya belajar dari 43.545 banjir yang terpetakan satelit di luar Indonesia.</p>
+  <p class="lead">Cari tempat atau klik peta, pilih tanggal dari 1950 sampai sembilan hari ke depan, lalu lihat seberapa rawan banjir unit hidrologi di tempat itu. Data cuacanya diambil langsung dari Open-Meteo. Modelnya belajar dari 43.545 hari banjir yang terpetakan satelit di luar Indonesia.</p>
   <p class="sub">Unit hidrologi adalah satuan HydroBASINS level 6 beserta seluruh wilayah hulunya. Sebuah unit bisa berupa daerah tangkapan satu sungai atau gabungan beberapa daerah tangkapan pesisir kecil; unit ini bukan DAS resmi.</p>
 </header>
 
+<main>
 <div class="wrap">
   <div class="controls">
-    <div class="field">
+    <div class="field" id="search">
       <label for="q">Tempat di Indonesia</label>
       <input id="q" type="search" placeholder="mis. Bekasi, Samarinda, Palembang" autocomplete="off">
       <ul id="results" hidden></ul>
@@ -103,7 +120,7 @@ footer a, section a { color: inherit; }
   </div>
   <div class="work">
     <div id="map" role="application" aria-label="Peta unit hidrologi di Indonesia. Klik sebuah unit berwarna biru untuk melihat hasilnya."></div>
-    <div class="panel" id="panel" aria-live="polite"></div>
+    <div class="panel" id="panel" aria-live="polite"><p class="sub"><span class="spinner"></span>Memuat peta dan data unit…</p></div>
   </div>
 </div>
 
@@ -111,11 +128,12 @@ footer a, section a { color: inherit; }
   <h2 id="h-how">Cara kerja dan batasannya</h2>
   <ul class="notes" id="notes"></ul>
 </section>
+</main>
 
 <footer class="wrap">
   <div>Data cuaca dari <a href="https://open-meteo.com/">Open-Meteo.com</a> (CC BY 4.0): reanalisis ERA5 dan ERA5-Land (Copernicus Climate Change Service) serta prakiraan ECMWF IFS. Catatan banjir: DELUGE (CC BY 4.0), yang disusun dari peta Global Flood Database, UNOSAT dan WorldFloods, serta Groundsource (CC BY 4.0) untuk banjir yang diberitakan. Unit: HydroBASINS / HydroATLAS (CC BY 4.0). Peta: © kontributor OpenStreetMap.</div>
   <div>Halaman pendamping: <a href="atlas/">Indonesia Blind Spot Atlas</a>, peta seberapa jauh unit-unit di Indonesia dari data pos duga air terbuka.</div>
-  <div>Untuk penelitian dan pendidikan. Bukan layanan peringatan banjir: dalam keadaan darurat, ikuti BMKG dan BNPB.</div>
+  <div>Halaman ini dibuat untuk penelitian dan pendidikan, dan bukan layanan peringatan banjir. Dalam keadaan darurat, ikuti arahan BMKG dan BNPB.</div>
 </footer>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
