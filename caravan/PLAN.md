@@ -561,6 +561,21 @@ What changed:
 - **Test summary:** `scripts/site_summary.py` copies the notebook's results and the local test's key numbers into `site/data/basins.json` without touching the basin records.
 - **Atlas:** the Atlas page is copied to `site/atlas/`, so the companion link works for a reader who cannot open the private artifact.
 
+**Changes of 2026-11-25** (built and checked in headless Chrome against the live Open-Meteo API; not deployed):
+- **Redesign:** cleaner layout with a hero, a control card, shortcuts to the 21 well-known floods (one click sets the place and date), a gauge with the percentage, the selected unit coloured by its result on the map, rain bars with a hover readout, a "Main-main dengan skenario" box with a reset button, method notes as cards, and a team section. Animation uses Motion 14.10.1 from jsDelivr, loaded so that the page works the same if the CDN is unreachable; nothing moves under `prefers-reduced-motion`.
+- **What each percentage means:** `scripts/level_bands.py` re-runs the notebook's code up to its alert-level table and counts how often floods fell in each band of a unit's days, in the satellite test and both news periods (`data/product_b/level_bands.json`; the run reproduces the stored Elevated reach). `site_summary.py` copies it into `basins.json`, with the places of the well-known floods. Times as often as an average day of the same unit (satellite, news 2002–2016, news 2017–2026):
+
+  | Band | Level | Lift | Share of satellite flood days |
+  |---|---|---|---|
+  | below 70% | Typical ("zona tenang") | 0.38, 0.45, 0.65 | 26% |
+  | 70–80% | Typical | 1.92, 1.34, 1.39 | 19% |
+  | 80–95% | Elevated | 2.34, 2.16, 1.81 | 35% |
+  | 95–99% | High | 3.31, 4.03, 2.50 | 13% |
+  | 99% and up | Very high | 6.01, 6.33, 3.15 | 6% |
+
+  Below 70% floods were rarer than on an average day in all three tests, so the site splits Typical at 70% for its meaning line and scale. The tested level cut-offs (80, 95, 99%) are unchanged.
+- **Checks:** Jakarta 2 February 2007 still gives Biasa 41% with local rain 121 mm above 98%; South Kalimantan 14 January 2021 99.7%; Tapanuli 25 November 2025 99.9% (values just under 100% no longer round up to "100,0%"). Search, sliders and reset, flood shortcuts, link parameters, the Atlas link, dark mode, reduced motion and a 390 px screen all work, with no horizontal scroll and no console error except the missing `favicon.ico`. `node tests/whatif.test.mjs` passes 9 checks (the new one ties the bands to the tested levels).
+
 **Still open:**
 - **Deployment:** needs the user's Cloudflare login, or a dashboard upload of the zip.
 - **Forecast lead:** dates up to 9 days ahead use IFS forecasts, and no forecast has been scored against floods. The only check is the input comparison above (same level 78% of the time, 6 basins, 2018).

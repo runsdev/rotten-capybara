@@ -39,6 +39,9 @@ Aturan penerimaan ditetapkan sebelum tiap uji dijalankan, dan tidak ada yang lol
 **Mengapa presisinya begitu kecil (0,37% pada tingkat Sangat tinggi)?**
 Karena catatan satelit hanya memuat 416 hari banjir di antara 671.421 pasangan unit-hari. Model sempurna pun hanya akan mencapai 6,2%. Pada catatan berita sejak 2017, yang jauh lebih lengkap, presisi tingkat yang sama adalah 39%. Presisi mengikuti kelengkapan catatan, bukan mutu model, sehingga kami memakai ROC AUC untuk membandingkan.
 
+**Apa arti persentase di situs?**
+Persentase adalah bagian hari dalam catatan unit itu sendiri yang skornya lebih rendah: 85% berarti hanya 15% hari yang terlihat lebih rawan. Untuk memberi arti, `scripts/level_bands.py` menghitung seberapa sering banjir tercatat pada tiap rentang. Di bawah 70%, banjir tercatat hanya 0,38; 0,45; dan 0,65 kali sesering hari rata-rata unit yang sama (uji satelit, berita 2002–2016, berita 2017–2026), jadi rentang ini disebut zona tenang. Pada 80–95% angkanya 1,8 sampai 2,3 kali, dan pada 99% ke atas 3,2 sampai 6,3 kali. Tabel lengkapnya ada di bagian 5 `README.md`.
+
 **Apakah "Biasa" berarti aman?**
 Tidak. Sebanyak 46% hari banjir terpetakan jatuh pada hari bertingkat Biasa. Situs dan notebook mengatakan hal ini secara terang.
 

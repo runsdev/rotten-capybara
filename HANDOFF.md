@@ -15,14 +15,20 @@ Competition entry: open-data ML for Indonesian river floods (SDG 6.5, 11.5, 13.1
   - In Indonesia the trained model ties its three input signals added up with no training (0.784, 0.780 and 0.765). Worldwide it is ahead (0.815 against 0.747).
   - 46% of the mapped flood days fall on days the tool calls Typical.
   - Strong for widespread rain over several days (South Kalimantan 2021, Cyclone Senyar 2025: Very high). Weak for local storms in a large unit (Jakarta, February 2007: Typical).
-- **Live site:** https://indonesia-flood-whatif.pages.dev (`caravan/site/`, Open-Meteo weather, 230 units). Deploy with `npx wrangler@3.114.17` (Node 18). The public site is still the English version of 2026-11-14.
-- **Branches:** `indonesian-notebook` was merged into `main` (PR #4). The work of 2026-11-22 is on the branch `judge-fixes`, created from `main` after that merge. It was committed and pushed that day and is **not yet merged into `main`**.
+- **Live site:** https://indonesia-flood-whatif.pages.dev (`caravan/site/`, Open-Meteo weather, 230 units). Deploy with `npx wrangler@3.114.17` (Node 18). The public site is still the English version of 2026-11-14; the Indonesian redesign of 2026-11-25 is local only.
+- **Branches:** `indonesian-notebook` was merged into `main` (PR #4), and `judge-fixes` twice: the work of 2026-11-22 (PR #5) and of 2026-11-25 (PR #6). `main` has everything.
 
 ## Competition requirements (settled with the user, 2026-11-15)
 - **Deadline:** 28 November 2026.
 - **Language:** Bahasa Indonesia for everything the judges read (notebook text, site, slides).
 - **Deliverables:** the notebook, slides or a video, and links to the live demo and this repository.
 - No rules page or brief was supplied; these three answers are all there is.
+
+## Done on 2026-11-25 (merged into `main` through PR #6; not deployed)
+0. **Merge with `main`'s accessibility and copy pass** (commit `db5a20f`, 2026-11-24, which changed the same two site files). The redesign keeps all of it: WCAG AA colours for grey text, control borders and chart bars; loading and error states for the data files and for place search; Escape and click-away close the search list; `<label for>` on the sliders; 44 px touch targets; map animation off under reduced motion; no IBM Plex Mono (axis ticks use the system monospace); sentence-case kickers; year ranges written out ("2002 sampai 2016"); the rewritten notes and footer. New text on the site follows the same style. Re-checked in headless Chrome with no console messages.
+1. **README in Bahasa Indonesia.** `README.md` was rewritten for the judges: the team (names, universities, NIM, e-mail, as the user gave them), a table that answers each of the 11 competition rules ("Pengembangan Solusi") with a link to its section, the ML solution, the SDGs, every dataset with source and licence, the four stages (data collection, preprocessing, model, evaluation), what each percentage means, how to run, libraries, what is submitted, originality and attribution, limits and layout. The originality sentence ("belum pernah diikutsertakan pada kompetisi lain") was written on the team's behalf: the user should confirm it is true.
+2. **What each percentage means.** New `caravan/scripts/level_bands.py` and `caravan/data/product_b/level_bands.json`. Below 70% floods were 0.38 to 0.65 times as frequent as on an average day of the unit, in all three tests; at 99% and up, 3.2 to 6.3 times. The table is in `caravan/PLAN.md` (Live Site, "Changes of 2026-11-25") and in README section 5.
+3. **Site redesign** (`caravan/site/`, with Motion for animation): cleaner and more interactive, with flood shortcuts, a gauge, the scale section, a team section (names and universities only; NIM and e-mail are only in the README). Checked in headless Chrome; **not deployed**. Details in `caravan/PLAN.md`.
 
 ## Done on 2026-11-22
 1. **Judge-style review.** The repository was read as a judge would read it and the notebook's cells were re-run with extra checks. `caravan/PLAN.md`, "Judge-Style Review and Fixes", lists each finding and what was done.
@@ -62,8 +68,7 @@ Earlier work (2026-11-13 to 2026-11-16) is recorded in `caravan/PLAN.md`: the At
 1. **Make the GitHub repository public.** It was private on 2026-11-22, and the judges need a link they can open.
 2. **Deploy the site.** Wrangler is not logged in on this machine. From `caravan/`: `npx wrangler@3.114.17 login` (opens a browser), then `npx wrangler@3.114.17 pages deploy site --project-name indonesia-flood-whatif`. The deploy must include `site/atlas/` and `site/data/cells.json`.
 3. **Decide whether to add a statement on AI assistance.** No competition rule on this is known. Nothing about it was added to the README.
-4. **Have an Indonesian speaker read** the notebook text, the Atlas page and the site. Nobody has yet.
-5. **Merge `judge-fixes` into `main`.** The branch is pushed, with no pull request open. A visitor to the repository sees `main` first, and `main` does not have this work yet.
+4. **Have an Indonesian speaker read** the notebook text, the Atlas page, the site and the new README. Nobody has yet.
 
 **Still to build or check:**
 6. **Slides: a first deck exists, not yet opened in PowerPoint.** `slides/indonesia-flood-whatif.pptx` (Bahasa Indonesia, 14 slides plus 4 backup, speaker notes on each; rebuild with `npm install && node build.js` in `slides/`). Its layout was checked on an HTML copy drawn from the same coordinates, and the PDF beside it is a print of that copy, so open the .pptx once and check the line breaks. Fill in `[Nama tim]` and `[Nama lomba]` on slide 1. The site screenshots on slide 12 come from the local copy of the site.

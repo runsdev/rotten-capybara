@@ -79,6 +79,17 @@ export function percentile(b, quantiles, p) {
 }
 
 export const levelOf = (levels, pct) => levels.find(([c]) => pct >= c)[1];
+
+// One test's bands (basins.json "bands", from scripts/level_bands.py) summed over [lo, hi), which must be band edges:
+// the share of flood days that fell there, and how many times more often than on an average day of the unit (1 = average).
+export function zoneLift(test, lo, hi) {
+  let share = 0;
+  for (const b of test.bands) {
+    const [a, c] = b.band.split("-").map(Number);
+    if (a >= lo - 1e-9 && c <= hi + 1e-9) share += b.flood_share;
+  }
+  return { share, lift: share / (hi - lo) };
+}
 export const wetnessPct = (b, soil) => Math.min(Math.max((soil - b.s_lo) / (b.s_hi - b.s_lo), 0), 1) * 100;
 
 // Point-in-polygon (ray casting) over GeoJSON Polygon / MultiPolygon features; holes respected.
