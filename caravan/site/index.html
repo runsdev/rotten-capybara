@@ -34,7 +34,7 @@ h1, h2, h3 { margin: 0; text-wrap: balance; }
 h1 { font-size: clamp(2rem, 4.6vw, 3.2rem); line-height: 1.08; font-weight: 800; }
 h2 { font-size: clamp(1.5rem, 3vw, 1.9rem); font-weight: 800; line-height: 1.15; }
 h3 { font-size: 1.1rem; font-weight: 700; }
-p { margin: 0; max-width: 70ch; }
+p { margin: 0; }
 a { color: var(--ink); text-decoration-thickness: 2px; text-underline-offset: 3px; }
 a:hover { text-decoration-thickness: 4px; }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 0; box-shadow: 0 0 0 6px var(--ink); }
@@ -42,6 +42,7 @@ a[href], button, summary, label[for], input[type="range"] { cursor: pointer; }
 :disabled { cursor: not-allowed; }
 .eyebrow { font-size: 1rem; font-weight: 700; color: var(--ink-2); }
 .lead { font-size: 1.15rem; color: var(--ink-2); }
+.byline { font-size: 1rem; font-weight: 700; }
 .sub { color: var(--ink-2); font-size: 1rem; }
 .note { font-size: 0.92rem; color: var(--muted); }
 .error { color: var(--error); font-weight: 700; }
@@ -65,7 +66,6 @@ nav.links a { color: #fff; font-size: 1rem; padding: 0.6rem 0.75rem; min-height:
 
 /* hero */
 .hero { padding-block: 2rem 1.5rem; display: grid; gap: 0.9rem; }
-.hero .lead { max-width: 62ch; }
 .stats { display: flex; flex-wrap: wrap; gap: 0; margin-top: 0.5rem; border-top: 2px solid var(--rule); border-bottom: 2px solid var(--rule); }
 .stat { flex: 1 1 14rem; padding: 0.8rem 1.1rem 0.8rem 0; font-size: 1rem; color: var(--ink-2); }
 .stat + .stat { padding-left: 1.1rem; border-left: 1px solid var(--rule); }
@@ -226,6 +226,7 @@ td.pct { font-weight: 800; }
 /* notes and team */
 ul.notes { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: 0 2rem; border-top: 2px solid var(--rule); }
 ul.notes li { padding: 1rem 0; border-bottom: 1px solid var(--rule); font-size: 1rem; color: var(--ink-2); }
+ul.notes li b { color: var(--ink); }
 .team { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 1rem; }
 .member { display: flex; gap: 1rem; align-items: center; padding: 1rem 1.1rem; border: 2px solid var(--ink); }
 .avatar { flex: none; width: 3.2rem; height: 3.2rem; display: grid; place-items: center; font-weight: 800; color: #fff; background: var(--ink); }
@@ -260,9 +261,10 @@ footer.wrap { margin-top: 3rem; padding-block: 1.5rem 3rem; border-top: 4px soli
 
 <main>
 <div class="wrap hero">
-  <div class="eyebrow">Banjir sungai di Indonesia, dengan cuaca langsung</div>
-  <h1>Seberapa rawan banjir tempat ini pada hari itu?</h1>
-  <p class="lead">Cari tempat atau klik peta, pilih tanggal dari 1950 sampai sembilan hari ke depan, lalu lihat seberapa rawan banjir unit hidrologi di tempat itu dibandingkan dengan semua hari dalam catatannya sendiri. Data cuacanya diambil langsung dari Open-Meteo.</p>
+  <div class="eyebrow">Banjir sungai di Indonesia</div>
+  <h1>Seberapa rawan banjir di tempat Anda?</h1>
+  <p class="lead">Pilih sebuah tempat dan tanggal, dari 1950 sampai sembilan hari ke depan. Model kami membandingkan hujan dan kelembapan tanah pada hari itu dengan semua hari dalam catatan unit hidrologi yang sama, lalu memeringkat seberapa rawan banjir kondisinya. Hasilnya peringkat, bukan peluang terjadinya banjir. Data cuaca diambil langsung dari Open-Meteo.</p>
+  <p class="byline">Oleh Ahmad Dzulfikar dan Harun</p>
   <div class="stats" id="stats"></div>
 </div>
 
@@ -282,13 +284,13 @@ footer.wrap { margin-top: 3rem; padding-block: 1.5rem 3rem; border-top: 4px soli
     <div class="source-hint" id="source-hint"></div>
   </div>
   <div class="shortcuts">
-    <div class="label" id="chips-label">Atau pilih salah satu banjir terkenal di bawah ini.</div>
+    <div class="label" id="chips-label">Atau mulai dari banjir besar yang pernah terjadi. Satu klik memilih tempat dan tanggalnya.</div>
     <div class="chips" id="chips" role="toolbar" aria-labelledby="chips-label"></div>
   </div>
   <div class="work">
     <div class="mapbox">
       <div id="map" role="application" aria-label="Peta unit hidrologi di Indonesia. Klik sebuah unit untuk melihat hasilnya. Dengan papan ketik, geser peta dengan tombol panah, lalu tekan Enter untuk memilih unit di tengah peta."></div>
-      <p class="note">Unit hidrologi adalah satuan HydroBASINS level 6 beserta seluruh wilayah hulunya. Sebuah unit bisa berupa daerah tangkapan satu sungai atau gabungan beberapa daerah tangkapan pesisir kecil, dan unit ini tidak sama dengan DAS resmi. Unit yang dipilih diwarnai sesuai hasilnya.</p>
+      <p class="note">Bidang biru adalah unit hidrologi yang bisa dipilih. Tiap unit mencakup daerah tangkapan satu sungai beserta seluruh hulunya, atau gabungan beberapa daerah tangkapan kecil di pesisir. Unit ini berasal dari HydroBASINS level 6 dan tidak sama dengan DAS resmi. Unit yang dipilih diwarnai sesuai hasilnya.</p>
     </div>
     <div class="panel" id="panel"><p class="sub">Memuat peta dan data unit…</p></div>
   </div>
@@ -297,7 +299,7 @@ footer.wrap { margin-top: 3rem; padding-block: 1.5rem 3rem; border-top: 4px soli
 <section class="wrap block" id="garis-waktu" aria-labelledby="h-tl">
   <div class="tl-head">
     <div>
-      <h2 id="h-tl">Bagaimana tingkatnya naik di unit ini</h2>
+      <h2 id="h-tl">Kerawanan banjir hari demi hari</h2>
       <p class="sub" id="tl-sub">Pilih tempat untuk melihat peringkat hariannya.</p>
     </div>
     <div class="tl-ctrl">
@@ -314,13 +316,13 @@ footer.wrap { margin-top: 3rem; padding-block: 1.5rem 3rem; border-top: 4px soli
 </section>
 
 <section class="wrap block" id="banding" aria-labelledby="h-banding">
-  <h2 id="h-banding" tabindex="-1">Dibandingkan</h2>
-  <p class="sub" id="banding-sub">Belum ada hasil yang disimpan. Tekan "Simpan untuk dibandingkan" pada sebuah hasil untuk menaruhnya di sini. Hasil yang disimpan tetap ada selama halaman ini terbuka.</p>
+  <h2 id="h-banding" tabindex="-1">Perbandingan</h2>
+  <p class="sub" id="banding-sub">Belum ada hasil yang disimpan. Tekan "Simpan untuk dibandingkan" pada sebuah hasil untuk menaruhnya di sini, selama halaman ini terbuka.</p>
   <div class="tbl" id="banding-tbl"></div>
 </section>
 
 <section class="wrap block" id="skala" aria-labelledby="h-skala">
-  <h2 id="h-skala">Apa arti persentasenya?</h2>
+  <h2 id="h-skala">Makin tinggi persentasenya, makin sering banjir tercatat</h2>
   <p class="lead" id="skala-lead"></p>
   <div class="scale" id="scale"></div>
   <p class="legend" id="legend"></p>
@@ -328,7 +330,8 @@ footer.wrap { margin-top: 3rem; padding-block: 1.5rem 3rem; border-top: 4px soli
 </section>
 
 <section class="wrap block" id="cara-kerja" aria-labelledby="h-how">
-  <h2 id="h-how">Cara kerja dan batasannya</h2>
+  <h2 id="h-how">Dilatih di luar Indonesia, diuji pada banjir di Indonesia</h2>
+  <p class="lead" id="nut"></p>
   <ul class="notes" id="notes"></ul>
 </section>
 
@@ -344,7 +347,7 @@ footer.wrap { margin-top: 3rem; padding-block: 1.5rem 3rem; border-top: 4px soli
 
 <footer class="wrap">
   <div>Data cuaca berasal dari <a href="https://open-meteo.com/">Open-Meteo.com</a> (CC BY 4.0), yaitu reanalisis ERA5 dan ERA5-Land (Copernicus Climate Change Service) serta prakiraan ECMWF IFS. Catatan banjir berasal dari DELUGE (CC BY 4.0), yang disusun dari peta Global Flood Database, UNOSAT dan WorldFloods, serta dari Groundsource (CC BY 4.0) untuk banjir yang diberitakan. Batas unit berasal dari HydroBASINS dan HydroATLAS (CC BY 4.0). Peta dasarnya © kontributor OpenStreetMap.</div>
-  <div>Lihat juga halaman pendamping, <a href="atlas/">Indonesia Blind Spot Atlas</a>. Peta itu menunjukkan seberapa jauh unit-unit di Indonesia dari data pos duga air terbuka.</div>
+  <div>Baca juga halaman pendamping, <a href="atlas/">Indonesia Blind Spot Atlas</a>. Menurut atlas itu, 84 persen daratan Indonesia berada di luar jangkauan data pos duga air terbuka pada ambang standar.</div>
   <div>Halaman ini dibuat untuk penelitian dan pendidikan, dan bukan layanan peringatan banjir. Dalam keadaan darurat, ikuti arahan BMKG dan BNPB.</div>
 </footer>
 

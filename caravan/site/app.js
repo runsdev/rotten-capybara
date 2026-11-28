@@ -73,20 +73,24 @@ const paintZone = (e, z) => {
 };
 const rangeTxt = z => z.lo === 0 ? `< ${pctTxt(z.hi)}` : z.hi >= 1 ? `≥ ${pctTxt(z.lo)}` : `${pctTxt(z.lo)}–${pctTxt(z.hi)}`;
 const zoneWords = z => z.lo === 0 ? `di bawah ${pctTxt(z.hi)}` : z.hi >= 1 ? `${pctTxt(z.lo)} ke atas` : `${pctTxt(z.lo)} sampai ${pctTxt(z.hi)}`;
+// running sentences write "persen", as Indonesian newsrooms do; the big figure, charts, tables and labels keep "%"
+const persen = v => pctTxt(v).replace("%", " persen");
+const rankPersen = v => rankTxt(v).replace("%", " persen");
+const zoneProse = z => { const n = v => pctTxt(v).replace("%", ""); return z.lo === 0 ? `di bawah ${n(z.hi)} persen` : z.hi >= 1 ? `${n(z.lo)} persen ke atas` : `${n(z.lo)} sampai ${n(z.hi)} persen`; };
 const meaning = z => {
   const times = `${f1(z.min)} sampai ${f1(z.max)} kali`;
-  return z.max < 1 ? `Pada hari dengan persentase ${zoneWords(z)}, banjir tercatat hanya ${times} sesering hari rata-rata di unit yang sama, jadi lebih jarang daripada biasanya.`
-    : `Pada hari dengan persentase ${zoneWords(z)}, banjir tercatat ${times} lebih sering daripada hari rata-rata di unit yang sama.`;
+  return z.max < 1 ? `Pada hari dengan peringkat ${zoneProse(z)}, banjir tercatat hanya ${times} sesering pada hari rata-rata, jadi lebih jarang daripada biasanya.`
+    : `Pada hari dengan peringkat ${zoneProse(z)}, banjir tercatat ${times} lebih sering daripada pada hari rata-rata di unit yang sama.`;
 };
 const ABOUT = {
-  "--calm": `Hari seperti ini umum. Banjir tetap mungkin terjadi. Sebanyak ${pctTxt(ZONES[0].share)} hari banjir yang terpetakan satelit jatuh di sini, kebanyakan karena hujan lokal di unit yang luas.`,
+  "--calm": `Hari seperti ini umum, tetapi banjir tetap bisa terjadi. Sebanyak ${persen(ZONES[0].share)} hari banjir yang terpetakan satelit jatuh di rentang ini, terutama karena hujan lokal di unit yang luas.`,
   "--typical": "Tingkatnya masih Biasa, tetapi kondisinya sudah sedikit lebih basah daripada kebanyakan hari di unit ini.",
-  "--elevated": "Hujan atau tanah lebih basah daripada biasanya untuk unit ini. Hari seperti ini masuk 20% hari teratas.",
-  "--high": "Hari seperti ini termasuk 5% hari paling rawan dalam catatan unit ini.",
-  "--vhigh": "Hari seperti ini termasuk 1% hari paling rawan. Banjir besar karena hujan luas berhari-hari, seperti Kalimantan Selatan 2021 dan Siklon Senyar 2025, ada di sini.",
+  "--elevated": "Hujan atau tanah lebih basah daripada biasanya untuk unit ini. Hari seperti ini masuk 20 persen hari paling rawan dalam catatan unit ini.",
+  "--high": "Hari seperti ini termasuk 5 persen hari paling rawan dalam catatan unit ini.",
+  "--vhigh": "Hari seperti ini termasuk 1 persen hari paling rawan dalam catatan unit ini. Banjir besar akibat hujan luas berhari-hari, seperti di Kalimantan Selatan pada 2021 dan saat Siklon Senyar pada 2025, masuk rentang ini.",
 };
 
-$("skala-lead").textContent = "Persentase membandingkan satu hari dengan semua hari dalam catatan acuan unit itu sendiri. 85% berarti hanya 15% hari dalam catatan unit itu yang terlihat lebih rawan banjir. Angka ini adalah peringkat, dan tidak menyatakan peluang terjadinya banjir. Untuk memberi arti, kami menghitung seberapa sering banjir benar-benar tercatat pada tiap rentang dalam tiga uji di Indonesia.";
+$("skala-lead").textContent = "Persentase membandingkan satu hari dengan semua hari dalam catatan unit itu sendiri. Angka 85 persen berarti hanya 15 persen hari dalam catatan itu yang lebih rawan banjir. Angka ini peringkat, bukan peluang terjadinya banjir. Untuk memberi arti pada setiap rentang, kami menghitung seberapa sering banjir benar-benar tercatat di rentang itu dalam tiga uji di Indonesia.";
 const maxLift = Math.max(...ZONES.map(z => z.max));
 ZONES.forEach(z => {
   const row = el("div", null, "zone"), range = el("div", rangeTxt(z), "range");
@@ -103,31 +107,33 @@ ZONES.forEach(z => {
   });
   row.append(range, text, lifts); $("scale").append(row);
 });
-$("legend").textContent = "Batang menunjukkan berapa kali banjir tercatat dibandingkan hari rata-rata di unit yang sama. Garis titik-titik menandai 1 kali, yaitu rata-rata.";
-$("skala-note").textContent = `Dihitung dari ${nf.format(site.bands.satellite.flood_days)} hari banjir yang terpetakan satelit dan ${nf.format(site.bands[`news ${P1}`].flood_days + site.bands[`news ${P2}`].flood_days)} hari banjir yang diberitakan (scripts/level_bands.py). Angka untuk berita ${span(P2)} lebih kecil karena catatannya padat. Banjir tercatat pada ${pctTxt(site.bands[`news ${P2}`].base_rate)} dari semua hari, jadi ruang di atas rata-rata lebih sempit. Batas tingkat (80%, 95%, 99%) sama dengan yang diuji di notebook. Batas 70% hanya membagi tingkat Biasa menjadi dua.`;
+$("legend").textContent = "Panjang batang menunjukkan seberapa sering banjir tercatat dibandingkan dengan hari rata-rata di unit yang sama, untuk tiap uji. Garis titik-titik menandai 1 kali, sama dengan rata-rata.";
+$("skala-note").textContent = `Diolah dari ${nf.format(site.bands.satellite.flood_days)} hari banjir yang terpetakan satelit (DELUGE) dan ${nf.format(site.bands[`news ${P1}`].flood_days + site.bands[`news ${P2}`].flood_days)} hari banjir yang diberitakan media (Groundsource), dengan skrip scripts/level_bands.py. Angka berita ${span(P2)} lebih kecil karena catatannya padat. Dalam catatan itu, banjir tercatat pada ${persen(site.bands[`news ${P2}`].base_rate)} dari semua hari, jadi ruang di atas rata-rata lebih sempit. Batas tingkat 80, 95 dan 99 persen sama dengan yang diuji di notebook. Batas 70 persen hanya membagi tingkat Biasa menjadi dua.`;
 
 // the timeline legend: the same five zones
 ZONES.forEach(z => { const li = el("li"), sw = el("span", null, "swatch"); sw.setAttribute("aria-hidden", "true"); paintZone(sw, z); li.append(sw, `${LV_NAME[z.level]}, ${zoneWords(z)}`); $("tl-legend").append(li); });
 
 // ---------- hero numbers ----------
-[[site.n_train_floods, "hari banjir terpetakan satelit untuk belajar"], [site.basins.length, "unit hidrologi di Indonesia"],
- [N(P1, "model").flood_days + N(P2, "model").flood_days, "hari banjir dari berita untuk menguji"]].forEach(([n, label]) => {
+[[site.n_train_floods, "hari banjir di luar Indonesia yang dipetakan satelit, bahan latih model"], [site.basins.length, "unit hidrologi di Indonesia yang tercakup"],
+ [N(P1, "model").flood_days + N(P2, "model").flood_days, "hari banjir yang diberitakan media di Indonesia, bahan uji model"]].forEach(([n, label]) => {
   const s = el("div", null, "stat"); s.append(el("b", nf.format(n)), label); $("stats").append(s);
 });
 
 // ---------- notes ----------
 const areas = site.basins.map(areaOf).sort((a, c) => a - c), medianArea = Math.round(areas[areas.length >> 1] / 100) * 100;
 const tested = site.basins.filter(b => b.tested).length;
+$("nut").textContent = `Banjir adalah bencana yang paling sering terjadi di Indonesia. Namun, model banjir berbasis AI di tingkat dunia belajar dari data pos duga air yang terbuka, dan dari 19.981 pos dalam data itu, tidak satu pun berada di Indonesia. Karena itu kami melatih model tanpa pos duga air, dengan ${nf.format(site.n_train_floods)} hari banjir yang terpetakan satelit di luar Indonesia. Saat diuji pada ${nf.format(site.bands.satellite.flood_days)} hari banjir terpetakan satelit dan ${nf.format(N(P1, "model").flood_days + N(P2, "model").flood_days)} hari banjir yang diberitakan media di Indonesia, model ini memeringkat hari banjir jauh di atas tebakan acak. Sebagian kemampuan itu datang dari pola musim.`;
+// honesty first; each note opens with a short bold head
 [
-  `Model ini adalah pengklasifikasi gradient boosting yang dilatih dengan ${nf.format(site.n_train_floods)} hari ketika satelit memetakan banjir sungai di luar Indonesia. Masukannya adalah hujan 7 hari dan 30 hari terakhir serta kelembapan tanah lapisan atas. Ketiganya dibandingkan dengan catatan unit itu sendiri. Luas dan iklim unit juga ikut menjadi masukan.`,
-  `Model diuji dua kali di Indonesia, yang tidak pernah dilihatnya saat pelatihan. Pada 416 hari banjir yang terpetakan satelit, hari banjir rata-rata berperingkat di atas ${pctTxt(R.model["mean rank"])} hari lain di unitnya, dan ${pctTxt(R.model["top 5%"])} masuk 5% teratas unitnya. Pada banjir yang diberitakan media (Groundsource), ROC AUC dalam unit adalah ${f3(N(P1, "model").auc)} untuk ${nf.format(N(P1, "model").flood_days)} hari banjir tahun ${span(P1)} dan ${f3(N(P2, "model").auc)} untuk ${nf.format(N(P2, "model").flood_days)} hari banjir tahun ${span(P2)}. Nilai 0,5 setara dengan tebakan acak.`,
-  `Sebagian dari kemampuan itu berasal dari musim. Skor yang hanya tahu tanggal mencapai ${f3(R["calendar only"]["mean rank"])} pada uji satelit, sedangkan model mencapai ${f3(R.model["mean rank"])}. Pada uji berita, skor itu hanya ${f3(N(P1, "calendar only").auc)} dan ${f3(N(P2, "calendar only").auc)}. Di Indonesia, tiga sinyal masukan yang dijumlahkan begitu saja, tanpa pelatihan, mendapat skor yang sama dengan model terlatih (${f3(R["sum of the three signals"]["mean rank"])}, ${f3(N(P1, "sum of the three signals").auc)} dan ${f3(N(P2, "sum of the three signals").auc)}).`,
-  `Keterangan hujan 7 hari di sekitar titik ini memakai sel grid ERA5 28 km di titik yang dipilih, karena rata-rata sebuah unit yang luas bisa menyembunyikan hujan lokal. Dalam uji pada banjir yang diberitakan, hujan lokal saja tidak memeringkat hari banjir lebih baik daripada skor unit (${f3(site.local_test[P1].cell)} berbanding ${f3(site.local_test[P1].unit)} pada ${span(P1)}, dan ${f3(site.local_test[P2].cell)} berbanding ${f3(site.local_test[P2].unit)} pada ${span(P2)}). Karena itu tingkat kerawanan tetap berasal dari unit, dan hujan lokal ditampilkan sebagai keterangan tambahan.`,
-  `Cuaca unit dirata-ratakan dari paling banyak sembilan titik di dalamnya. Untuk tanggal yang lebih dari lima hari lalu dipakai reanalisis ERA5, keluarga data yang dipelajari model. Untuk tanggal terbaru dan mendatang dipakai prakiraan ECMWF IFS. Dibandingkan dengan data uji, masukan ini memberi tingkat yang sama pada ${pctTxt(site.agreement.era5)} hari dengan ERA5 dan ${pctTxt(site.agreement.ifs)} dengan IFS. Kemampuan untuk tanggal sampai sembilan hari ke depan belum pernah diuji.`,
-  `Penilaiannya berlaku untuk seluruh unit (median luas ${nf.format(medianArea)} km²), tidak untuk satu jalan tertentu. Model tidak tahu apa-apa tentang drainase, bendungan, pasang laut atau ukuran sungai, dan tidak memprakirakan ke mana air akan mengalir.`,
-  `Hasilnya adalah peringkat seberapa rawan banjir suatu kondisi. Peringkat ini bukan peluang terjadinya banjir, dan tidak dimaksudkan sebagai peringatan. Tingkat Biasa juga tidak berarti aman, karena ${pctTxt(site.typical_share)} hari banjir yang terpetakan satelit terjadi pada hari bertingkat Biasa. Dalam keadaan darurat, ikuti arahan BMKG dan BNPB.`,
-  `Situs ini mencakup ${site.basins.length} dari 231 unit hidrologi di Indonesia. Sebanyak ${tested} unit yang banjirnya terpetakan satelit antara 2002 dan 2016 dipakai untuk menguji model. Sisanya, ${site.basins.length - tested} unit, tidak punya banjir terpetakan untuk pengujian, tetapi dihitung dengan cara yang sama. Catatan acuan tiap unit (1999 sampai 2021) berasal dari arsip Open-Meteo, sumber yang sama dengan cuaca langsung.`,
-].forEach(t => $("notes").append(el("li", t)));
+  ["Peringkat, bukan peluang.", `Hasilnya adalah peringkat seberapa rawan banjir suatu kondisi, bukan peluang terjadinya banjir, dan bukan peringatan. Tingkat Biasa tidak berarti aman, karena ${persen(site.typical_share)} hari banjir yang terpetakan satelit terjadi pada hari bertingkat Biasa. Dalam keadaan darurat, ikuti arahan BMKG dan BNPB.`],
+  ["Model.", `Model belajar dari ${nf.format(site.n_train_floods)} hari ketika satelit memetakan banjir sungai di luar Indonesia. Model membaca hujan 7 hari dan 30 hari terakhir serta kelembapan tanah lapisan atas, masing-masing dibandingkan dengan catatan unit itu sendiri. Luas, iklim, kemiringan dan ketinggian unit juga ikut menjadi masukan. Jenis modelnya pengklasifikasi gradient boosting.`],
+  ["Diuji di Indonesia.", `Model diuji dua kali di Indonesia, pada banjir yang tidak pernah dilihatnya saat pelatihan. Pada ${nf.format(site.bands.satellite.flood_days)} hari banjir yang terpetakan satelit, rata-rata hari banjir berperingkat lebih tinggi daripada ${persen(R.model["mean rank"])} hari lain di unitnya, dan ${persen(R.model["top 5%"])} di antaranya masuk 5 persen hari teratas unitnya. Pada banjir yang diberitakan media (Groundsource), ROC AUC dalam unit mencapai ${f3(N(P1, "model").auc)} untuk ${nf.format(N(P1, "model").flood_days)} hari banjir tahun ${span(P1)} dan ${f3(N(P2, "model").auc)} untuk ${nf.format(N(P2, "model").flood_days)} hari banjir tahun ${span(P2)}. ROC AUC mengukur seberapa sering hari banjir mendapat skor lebih tinggi daripada hari tanpa banjir di unit yang sama. Nilai 0,5 setara dengan tebakan acak.`],
+  ["Peran musim.", `Sebagian kemampuan itu datang dari musim. Pada uji satelit, model belum jelas lebih baik daripada skor yang hanya tahu tanggal (${f3(R.model["mean rank"])} berbanding ${f3(R["calendar only"]["mean rank"])}). Pada uji berita, skor kalender itu hanya ${f3(N(P1, "calendar only").auc)} dan ${f3(N(P2, "calendar only").auc)}, dan di sini model jelas lebih baik. Di Indonesia, model terlatih juga sama baiknya dengan tiga sinyal masukannya yang dijumlahkan begitu saja tanpa pelatihan (${f3(R["sum of the three signals"]["mean rank"])}, ${f3(N(P1, "sum of the three signals").auc)} dan ${f3(N(P2, "sum of the three signals").auc)}).`],
+  ["Sumber cuaca.", `Cuaca sebuah unit adalah rata-rata dari paling banyak sembilan titik di dalamnya. Tanggal yang sudah lewat lebih dari lima hari memakai reanalisis ERA5, keluarga data yang dipelajari model. Tanggal terbaru dan mendatang memakai prakiraan ECMWF IFS. Dibandingkan dengan data uji, masukan ini memberi tingkat yang sama pada ${persen(site.agreement.era5)} hari dengan ERA5 dan pada ${persen(site.agreement.ifs)} hari dengan IFS. Kemampuan model untuk tanggal sampai sembilan hari ke depan belum pernah diuji.`],
+  ["Hujan lokal.", `Rata-rata sebuah unit yang luas bisa menyembunyikan hujan lokal. Karena itu hasil juga menampilkan hujan 7 hari pada sel grid ERA5 berukuran 28 km di titik yang dipilih. Dalam uji pada banjir yang diberitakan, hujan lokal saja tidak memeringkat hari banjir lebih baik daripada skor unit (${f3(site.local_test[P1].cell)} berbanding ${f3(site.local_test[P1].unit)} pada ${span(P1)}, dan ${f3(site.local_test[P2].cell)} berbanding ${f3(site.local_test[P2].unit)} pada ${span(P2)}). Jadi tingkat kerawanan tetap dihitung untuk unit, dan hujan lokal menjadi keterangan tambahan.`],
+  ["Skala unit.", `Penilaian berlaku untuk seluruh unit, bukan untuk satu jalan atau satu kampung. Median luas unit ${nf.format(medianArea)} km². Model tidak mengetahui drainase, bendungan, pasang laut atau ukuran sungai, dan tidak memprakirakan ke mana air akan mengalir.`],
+  ["Cakupan.", `Situs ini mencakup ${site.basins.length} dari 231 unit hidrologi di Indonesia. Sebanyak ${tested} unit yang banjirnya terpetakan satelit antara 2002 dan 2016 dipakai untuk menguji model. Sisanya, ${site.basins.length - tested} unit, tidak punya banjir terpetakan untuk pengujian, tetapi dihitung dengan cara yang sama. Catatan acuan tiap unit (1999 sampai 2021) berasal dari arsip Open-Meteo, sumber yang sama dengan cuaca langsung.`],
+].forEach(([head, t]) => { const li = el("li"); li.append(el("b", head), ` ${t}`); $("notes").append(li); });
 
 // ---------- map ----------
 const styleOf = f => ({ color: f.properties.ok ? css("--basin") : css("--off"), weight: 1.5, fillOpacity: f.properties.ok ? 0.14 : 0.08, fillColor: f.properties.ok ? css("--basin") : css("--off") });
@@ -438,9 +444,9 @@ async function localRain(b, p, { slot, level }, key) {
     const mm = rain7From(await getJSON(url)), share = rainShare(cells, k, mm);
     if (lid !== localId) return;
     slot.classList.remove("stale");
-    slot.textContent = `Di sekitar titik ini (sel 28 km), hujan 7 hari mencapai ${nf.format(mm)} mm. Angka itu lebih tinggi daripada ${share >= 1 ? "hari mana pun" : pctTxt(share) + " hari"} di sel ini dari ${span(cells.record_years)}.`
+    slot.textContent = `Di sekitar titik yang dipilih, dalam sel grid 28 km, hujan selama 7 hari terakhir mencapai ${nf.format(mm)} mm. Itu lebih tinggi daripada ${share >= 1 ? "hari mana pun" : persen(share) + " hari"} dalam catatan sel ini dari ${span(cells.record_years)}.`
       + (share >= 0.95 && (level === "Typical" || level === "Elevated")
-        ? ` Hujan di titik ini jauh di atas normalnya walaupun rata-rata unit tidak. Unit ini luas (${nf.format(areaOf(b))} km²), jadi banjir lokal tetap mungkin terjadi.` : "");
+        ? ` Hujan di titik ini jauh di atas normal, meski rata-rata unitnya tidak. Unit ini luas, ${nf.format(areaOf(b))} km², sehingga banjir lokal tetap mungkin terjadi.` : "");
     lastLocalText = slot.textContent;
     const text = `${nf.format(mm)} mm, di atas ${share >= 1 ? "semua" : pctTxt(share)} hari`;
     saved.filter(s => s.key === key && !s.local).forEach(s => (s.local = text));
@@ -472,7 +478,7 @@ function gauge() {
 function render(b, p, d, key) {
   const x = d.x, P = $("panel");
   const place = el("h3", cap(name(b)), "place"); place.tabIndex = -1;
-  const head = el("div"); head.append(place, el("div", `Luas unit ${nf.format(areaOf(b))} km². Tanggal ${dateTxt(p.end)}.`, "sub"));
+  const head = el("div"); head.append(place, el("div", `${dateTxt(p.end)}. Unit hidrologi seluas ${nf.format(areaOf(b))} km².`, "sub"));
   const badge = el("div", null, "badge"), lvt = el("span"), mine = el("span", null, "mine");
   badge.append(lvt, mine);
   const fig = el("div", null, "figure"), num = el("span");
@@ -491,23 +497,23 @@ function render(b, p, d, key) {
     num.textContent = rankTxt(pct);
     g.set(pct);
     layers.get(b.id)?.setStyle({ fillColor: css(z.color), color: css("--ink"), fillOpacity: 0.55, weight: 3 });
-    sentence.textContent = pct >= 1 ? `Kondisi ini lebih rawan banjir daripada hari mana pun dalam catatan unit ini tahun ${yrs}.`
-      : `Kondisi ini lebih rawan banjir daripada ${rankTxt(pct)} hari dalam catatan unit ini tahun ${yrs}.`;
+    sentence.textContent = pct >= 1 ? `Kondisi hari itu lebih rawan banjir daripada semua hari yang tercatat di unit ini dari ${yrs}.`
+      : `Kondisi hari itu lebih rawan banjir daripada ${rankPersen(pct)} hari yang tercatat di unit ini dari ${yrs}.`;
     mean.replaceChildren(el("strong", "Artinya,"), ` ${meaning(z)[0].toLowerCase()}${meaning(z).slice(1)}`);
     reach.textContent = level === "Typical"
-      ? `Tingkat Biasa tidak berarti aman, karena ${pctTxt(site.typical_share)} hari banjir yang terpetakan satelit terjadi pada hari bertingkat Biasa.`
-      : `Dalam uji di Indonesia, ${pctTxt(site.reach[level])} hari banjir yang terpetakan satelit mencapai tingkat ${LV_NAME[level]}${level === "Very high" ? "" : " atau lebih"}.`;
+      ? `Tingkat Biasa tidak berarti aman. Sebanyak ${persen(site.typical_share)} hari banjir yang terpetakan satelit justru terjadi pada hari bertingkat Biasa.`
+      : `Dalam pengujian di Indonesia, ${persen(site.reach[level])} hari banjir yang terpetakan satelit mencapai tingkat ${LV_NAME[level]}${level === "Very high" ? "" : " atau lebih"}.`;
     return { pct, level };
   };
 
   const facts = el("dl", null, "facts");
   const fact = (k, v, extra) => { const dd = el("dd", v); if (extra) dd.append(el("span", ` ${extra}`)); facts.append(el("dt", k), dd); };
-  fact("Hujan 7 hari terakhir", `${nf.format(x.rain7)} mm`, `(median ${nf.format(b.r7_med)})`);
-  fact("Hujan 30 hari terakhir", `${nf.format(x.rain30)} mm`, `(median ${nf.format(b.r30_med)})`);
+  fact("Hujan 7 hari terakhir", `${nf.format(x.rain7)} mm`, `(median unit ${nf.format(b.r7_med)} mm)`);
+  fact("Hujan 30 hari terakhir", `${nf.format(x.rain30)} mm`, `(median unit ${nf.format(b.r30_med)} mm)`);
   fact("Kelembapan tanah lapisan atas", `${nf.format(wetnessPct(b, x.soil))}% dari rentang unit`);
   fact("Luas unit", `${nf.format(areaOf(b))} km²`);
-  fact("Cuaca", `${p.source === "era5" ? "Reanalisis ERA5" : "ECMWF IFS"} dari ${b.points.length} titik`);
-  fact("Rentang data", `${dateTxt(p.start)} sampai ${dateTxt(p.end)}`);
+  fact("Sumber cuaca", `${p.source === "era5" ? "Reanalisis ERA5" : "ECMWF IFS"} dari ${b.points.length} titik`);
+  fact("Periode cuaca", `${dateTxt(p.start)} sampai ${dateTxt(p.end)}`);
 
   // save the real result (never a scenario) for the comparison table
   // a saved result stays focusable: the button says "Sudah disimpan" and ignores clicks instead of disabling itself
@@ -527,7 +533,7 @@ function render(b, p, d, key) {
   const play = el("details", null, "play"), body = el("div", null, "play-body"), reset = el("button", "Kembali ke data asli", "btn"), summary = el("summary", "Ubah skenario hujan dan tanah");
   play.append(summary, body);
   reset.type = "button"; reset.hidden = true;
-  body.append(el("p", "Geser untuk melihat bagaimana hujan dan tanah yang lebih basah mengubah tingkatnya. Hasil yang disimpan selalu memakai data asli.", "note"));
+  body.append(el("p", "Geser untuk melihat bagaimana hujan atau tanah yang lebih basah mengubah tingkatnya. Hasil yang disimpan tetap memakai data asli.", "note"));
   const start = [x.rain7, x.rain30, wetnessPct(b, x.soil)];
   const sliders = [["Hujan 7 hari terakhir", " mm", Math.max(b.r7_max, x.rain7)], ["Hujan 30 hari terakhir", " mm", Math.max(b.r30_max, x.rain30)], ["Kelembapan tanah lapisan atas", "%", 100]]
     .map(([label, unit, max], i) => {
@@ -598,7 +604,7 @@ function drawTimeline() {
   setDisabled("tl-next", v.sel === v.pts.length - 1 && addDays(sel.day, 1) > dateInput.max);
   $("tl-30").disabled = $("tl-60").disabled = v.pts.length <= 30;
   $("tl-30").setAttribute("aria-pressed", String(range === 30)); $("tl-60").setAttribute("aria-pressed", String(range === 60));
-  $("tl-sub").textContent = `Peringkat harian dari ${dateTxt(shown[0].day)} sampai ${dateTxt(shown[n - 1].day)}. Tanggal yang dipilih adalah ${dateTxt(sel.day)}, dengan peringkat ${rankTxt(sel.pct)} dan tingkat ${LV_NAME[sel.level]}.`;
+  $("tl-sub").textContent = `Peringkat harian unit ini dari ${dateTxt(shown[0].day)} sampai ${dateTxt(shown[n - 1].day)}. Hari yang dipilih, ${dateTxt(sel.day)}, berperingkat ${rankPersen(sel.pct)}, tingkat ${LV_NAME[sel.level]}.`;
 
   const tl = el("div", null, "tl"), y = el("div", null, "tl-y"), scroll = el("div", null, "tl-scroll"), plot = el("div", null, "tl-plot");
   y.setAttribute("aria-hidden", "true");
@@ -637,7 +643,7 @@ function drawTimeline() {
   rains.forEach(r => { const s = el("span"); s.style.height = `${Math.max(1, 70 * r / Math.max(peak, 10))}px`; rain.append(s); });
   plot.append(bars, xs, rain);
   scroll.append(plot); tl.append(y, scroll);
-  $("tl-body").replaceChildren(tl, el("p", `Batang biru di bawah menunjukkan hujan harian yang dirata-ratakan untuk seluruh unit. Hujan tertinggi ${nf.format(peak)} mm pada ${dateTxt(peakDay)}.`, "tl-rain-label"));
+  $("tl-body").replaceChildren(tl, el("p", `Batang biru di bagian bawah adalah hujan harian rata-rata seluruh unit. Puncaknya ${nf.format(peak)} mm pada ${dateTxt(peakDay)}.`, "tl-rain-label"));
   // on a narrow screen the plot scrolls: start with the selected day in view, not the oldest one
   const selEl = bars.querySelector(".sel");
   if (selEl) scroll.scrollLeft = Math.max(0, selEl.offsetLeft + selEl.offsetWidth / 2 - scroll.clientWidth / 2);
@@ -648,19 +654,19 @@ function drawTimeline() {
   const short = v.source === "ifs" && !v.note
     ? ` Untuk tanggal terbaru, cuaca berasal dari prakiraan ECMWF IFS, yang hanya menyimpan beberapa minggu data ke belakang, jadi garis waktunya ${v.pts.length} hari.`
       + (older ? ` Batang sampai ${dateTxt(switchDay)} juga memakai prakiraan itu. Bila diklik, hari itu dihitung ulang dengan reanalisis ERA5, jadi angkanya bisa sedikit berbeda.` : "") : "";
-  $("tl-note").textContent = v.note || `Tiap hari diberi peringkat dengan cara yang sama seperti hasil di atas, dari 30 hari cuacanya sendiri. Garis titik-titik menandai batas 80, 95 dan 99%. Klik sebuah batang, atau pakai tombol Hari sebelumnya dan Hari berikutnya, untuk membuka hasil hari itu.${short}`;
+  $("tl-note").textContent = v.note || `Setiap batang adalah satu hari, dinilai dengan cara yang sama seperti hasil di atas, dari cuaca 30 hari yang berakhir pada hari itu. Garis titik-titik menandai batas 80, 95 dan 99 persen. Klik sebuah batang, atau pakai tombol Hari sebelumnya dan Hari berikutnya, untuk membuka hasil hari itu.${short} Diolah dari data cuaca Open-Meteo.`;
 }
 
 // ---------- comparison ----------
 const saved = [];
 let lastLocal = null, refreshSave = null;
 function renderCompare() {
-  $("h-banding").textContent = saved.length ? `Dibandingkan (${saved.length})` : "Dibandingkan";
+  $("h-banding").textContent = saved.length ? `Perbandingan (${saved.length})` : "Perbandingan";
   $("banding-sub").textContent = saved.length ? "Hasil yang Anda simpan tetap ada selama halaman ini terbuka."
-    : "Belum ada hasil yang disimpan. Tekan \"Simpan untuk dibandingkan\" pada sebuah hasil untuk menaruhnya di sini. Hasil yang disimpan tetap ada selama halaman ini terbuka.";
+    : "Belum ada hasil yang disimpan. Tekan \"Simpan untuk dibandingkan\" pada sebuah hasil untuk menaruhnya di sini, selama halaman ini terbuka.";
   if (!saved.length) return $("banding-tbl").replaceChildren();
   const table = el("table"), head = el("tr"), body = el("tbody");
-  [["Tempat dan tanggal"], ["Tingkat"], ["Persentase unit", "num"], ["Hujan lokal 7 hari", "num"], ["Luas unit", "num"], ["Hapus"]]
+  [["Tempat dan tanggal"], ["Tingkat"], ["Peringkat unit", "num"], ["Hujan lokal 7 hari", "num"], ["Luas unit", "num"], ["Hapus"]]
     .forEach(([t, c]) => { const th = el("th", t, c); th.scope = "col"; head.append(th); });
   const thead = el("thead"); thead.append(head);
   saved.forEach((s, i) => {
@@ -688,7 +694,7 @@ const qlat = parseFloat(qs.get("lat")), qlon = parseFloat(qs.get("lon"));
 if (qlat > -12 && qlat < 7 && qlon > 94 && qlon < 142) { map.setView([qlat, qlon], 7.5); choose(qlat, qlon); }
 else {
   const box = el("div", null, "empty"), steps = el("ol", null, "steps");
-  [["1", "Pilih tempat", "Klik unit berwarna biru di peta, cari nama tempat, atau pilih salah satu banjir terkenal di atas."],
+  [["1", "Pilih tempat", "Klik unit berwarna biru di peta, cari nama tempat, atau pilih salah satu banjir besar di atas."],
    ["2", "Pilih tanggal", "Tanggalnya bisa dari 1950 sampai sembilan hari ke depan."],
    ["3", "Baca dan bandingkan", "Lihat persentase dan artinya, telusuri garis waktunya, lalu simpan hasil untuk dibandingkan."]].forEach(([n, t, d]) => {
     const li = el("li"), txt = el("div"); txt.append(el("strong", t), el("div", d, "sub")); li.append(el("b", n), txt); steps.append(li);
