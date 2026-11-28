@@ -7,21 +7,43 @@ const nf = new Intl.NumberFormat("id", { maximumFractionDigits: 0 });
 const f1 = v => v.toLocaleString("id", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const f3 = v => v.toLocaleString("id", { minimumFractionDigits: 3, maximumFractionDigits: 3 });
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const cap = s => s[0].toUpperCase() + s.slice(1);
+// a box that scrolls sideways on this screen gets a Tab stop and a name; one that fits gets neither
+const scrollable = (e, label) => {
+  const on = e.scrollWidth > e.clientWidth + 1;
+  e.toggleAttribute("tabindex", on); if (on) e.tabIndex = 0;
+  if (on) { e.setAttribute("role", "region"); e.setAttribute("aria-label", label); } else { e.removeAttribute("role"); e.removeAttribute("aria-label"); }
+};
+// one short sentence per settled result, never the intermediate numbers of an animation
+const announce = t => { const s = $("status"); s.textContent = ""; setTimeout(() => (s.textContent = t), 60); };
 // the visitor's own date: toISOString() alone is the UTC date, a day behind before 07:00 WIB
 const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 // above 99.5% show one decimal, and never round a value below 100% up to "100,0%"
 const pctTxt = v => { const d = v >= 0.995 && v < 1 ? 1 : 0; return (d ? Math.min(v, 0.999) : v).toLocaleString("id", { style: "percent", minimumFractionDigits: d, maximumFractionDigits: d }); };
+// a unit's rank never shows a level boundary it has not reached: 0,7996 reads "79%" next to Biasa, not "80%"
+const rankTxt = v => { for (const t of [0.7, 0.8, 0.95, 0.99]) if (v < t && v >= t - 0.005) return pctTxt(t - 0.01); return pctTxt(v); };
 const dateTxt = s => new Date(s + "T00:00:00Z").toLocaleDateString("id", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 // level and island names are keys in the data; only what is shown is translated
 const LV_NAME = { "Very high": "Sangat tinggi", "High": "Tinggi", "Elevated": "Agak tinggi", "Typical": "Biasa" };
 const ISLAND = { "Sumatra": "Sumatera", "Java": "Jawa", "Bali & Nusa Tenggara": "Bali dan Nusa Tenggara" };
 const TIMELINE = 60;                                        // days on the timeline at most
 
+const loadFail = () => $("panel").replaceChildren(el("p", "Peta dan data unit tidak dapat dimuat. Periksa koneksi internet, lalu muat ulang halaman ini.", "error"));
+if (!window.L) { loadFail(); throw new Error("Leaflet did not load"); }
+const motionQuery = matchMedia("(prefers-reduced-motion: reduce)");
+let reduced = motionQuery.matches;
+motionQuery.addEventListener?.("change", e => (reduced = e.matches));
+
+// the basemap draws at once; the units, the chips and the notes follow when the data files arrive
+const map = L.map("map", { zoomSnap: 0.5, minZoom: 3.5, zoomAnimation: !reduced, fadeAnimation: !reduced, markerZoomAnimation: !reduced, inertia: !reduced, zoomControl: false })
+  .fitBounds([[-11, 95], [6, 141]]);
+L.control.zoom({ zoomInTitle: "Perbesar", zoomOutTitle: "Perkecil" }).addTo(map);
+map.attributionControl.setPrefix(false);
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 12, attribution: "© kontributor OpenStreetMap" }).addTo(map);
+
 const load = f => fetch(f).then(r => { if (!r.ok) throw new Error(`${f}: ${r.status}`); return r.json(); });
 const [site, modelJson, geo, cells] = await Promise.all(["data/basins.json", "data/model.json", "data/basins.geojson", "data/cells.json"].map(load))
-  .then(d => { if (!window.L) throw new Error("Leaflet did not load"); return d; })
-  .catch(e => { $("panel").replaceChildren(el("p", "Peta dan data unit tidak dapat dimuat. Periksa koneksi internet, lalu muat ulang halaman ini.", "error")); throw e; });
-const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  .catch(e => { loadFail(); throw e; });
 
 const model = makeModel(modelJson), B = new Map(site.basins.map(b => [b.id, b]));
 const island = b => ISLAND[b.island] || b.island;
@@ -53,8 +75,8 @@ const rangeTxt = z => z.lo === 0 ? `< ${pctTxt(z.hi)}` : z.hi >= 1 ? `≥ ${pctT
 const zoneWords = z => z.lo === 0 ? `di bawah ${pctTxt(z.hi)}` : z.hi >= 1 ? `${pctTxt(z.lo)} ke atas` : `${pctTxt(z.lo)} sampai ${pctTxt(z.hi)}`;
 const meaning = z => {
   const times = `${f1(z.min)} sampai ${f1(z.max)} kali`;
-  return z.max < 1 ? `Pada hari dengan skor ${zoneWords(z)}, banjir tercatat hanya ${times} sesering hari rata-rata di unit yang sama, jadi banjir lebih jarang daripada biasanya.`
-    : `Pada hari dengan skor ${zoneWords(z)}, banjir tercatat ${times} lebih sering daripada hari rata-rata di unit yang sama.`;
+  return z.max < 1 ? `Pada hari dengan persentase ${zoneWords(z)}, banjir tercatat hanya ${times} sesering hari rata-rata di unit yang sama, jadi lebih jarang daripada biasanya.`
+    : `Pada hari dengan persentase ${zoneWords(z)}, banjir tercatat ${times} lebih sering daripada hari rata-rata di unit yang sama.`;
 };
 const ABOUT = {
   "--calm": `Hari seperti ini umum. Banjir tetap mungkin terjadi. Sebanyak ${pctTxt(ZONES[0].share)} hari banjir yang terpetakan satelit jatuh di sini, kebanyakan karena hujan lokal di unit yang luas.`,
@@ -108,49 +130,86 @@ const tested = site.basins.filter(b => b.tested).length;
 ].forEach(t => $("notes").append(el("li", t)));
 
 // ---------- map ----------
-const map = L.map("map", { zoomSnap: 0.5, minZoom: 3.5, zoomAnimation: !reduced, fadeAnimation: !reduced, markerZoomAnimation: !reduced, inertia: !reduced }).fitBounds([[-11, 95], [6, 141]]);
-L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 12, attribution: "© kontributor OpenStreetMap" }).addTo(map);
 const styleOf = f => ({ color: f.properties.ok ? css("--basin") : css("--off"), weight: 1.5, fillOpacity: f.properties.ok ? 0.14 : 0.08, fillColor: f.properties.ok ? css("--basin") : css("--off") });
 const layers = new Map();
 const geoLayer = L.geoJSON(geo, { style: styleOf, onEachFeature: (f, layer) => layers.set(f.properties.id, layer) }).addTo(map);
 let marker = null, selected = null, point = null;
-map.on("click", e => { setChip(null); choose(e.latlng.lat, e.latlng.lng); });
+map.on("click", e => { setChip(null); qIn.value = ""; choose(e.latlng.lat, e.latlng.lng, true); });
+// keyboard: the arrow keys pan (Leaflet's own), Enter or Space picks the unit under the crosshair at the centre
+$("map").addEventListener("keydown", e => {
+  if ((e.key === "Enter" || e.key === " ") && e.target === $("map")) { e.preventDefault(); const c = map.getCenter(); setChip(null); qIn.value = ""; choose(c.lat, c.lng, true); }
+});
 const flyTo = (lat, lon) => map.flyTo([lat, lon], Math.max(map.getZoom(), 7.5), reduced ? { animate: false } : { duration: 1.1 });
 
 // ---------- controls ----------
 const dateInput = $("date");
 dateInput.min = "1950-02-01"; dateInput.max = addDays(today(), 9); dateInput.value = today();
+// a typed or linked date outside the range never reaches the weather service
+const inRange = d => !!d && d >= dateInput.min && d <= dateInput.max;
+const RANGE_MSG = "Pilih tanggal dari 1 Feb 1950 sampai sembilan hari ke depan.";
+const datePlan = () => inRange(dateInput.value) ? plan(dateInput.value, today()) : null;
 const hint = () => {
-  const p = plan(dateInput.value, today());
-  $("source-hint").textContent = !p ? "Pilih tanggal paling jauh sembilan hari ke depan." : p.source === "era5" ? "Cuaca untuk tanggal ini berasal dari reanalisis ERA5." : "Cuaca untuk tanggal ini berasal dari prakiraan dan analisis ECMWF IFS.";
+  const p = datePlan();
+  $("source-hint").textContent = !p ? RANGE_MSG : p.source === "era5" ? "Cuaca untuk tanggal ini berasal dari reanalisis ERA5." : "Cuaca untuk tanggal ini berasal dari prakiraan dan analisis ECMWF IFS.";
 };
-dateInput.addEventListener("change", () => { setChip(null); hint(); if (selected) run(); });
-$("today").addEventListener("click", () => { setChip(null); dateInput.value = today(); hint(); if (selected) run(); });
+// Chromium fires "change" for every typed digit of the year (0002, 0020, 0201, 2019), so wait for the typing to stop
+let dateTimer = null;
+dateInput.addEventListener("change", () => {
+  clearTimeout(dateTimer);
+  dateTimer = setTimeout(() => { setChip(null); hint(); if (selected) run(); }, 500);
+});
+$("today").addEventListener("click", () => { clearTimeout(dateTimer); setChip(null); dateInput.value = today(); hint(); if (selected) run(); });
 hint();
 
-let searchTimer = null;
-const list = $("results");
+let searchTimer = null, searchId = 0, pickFirst = false;
+const list = $("results"), qIn = $("q");
 const searchNote = t => { list.replaceChildren(el("li", t, "sub")); list.hidden = false; };
-$("q").addEventListener("input", e => {
-  clearTimeout(searchTimer);
+const options = () => [...list.querySelectorAll("button")];
+async function search(q) {
+  const id = ++searchId;
+  searchNote("Mencari…");
+  try {
+    const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=8&language=id&countryCode=ID`)
+      .then(r => { track(r, false); if (!r.ok) throw new Error(r.status); return r.json(); });
+    if (id !== searchId) return;
+    list.replaceChildren();
+    (r.results || []).forEach(x => {
+      const b = el("button", [x.name, x.admin2, x.admin1].filter(Boolean).join(", ")); b.type = "button";
+      b.addEventListener("click", () => { list.hidden = true; qIn.value = x.name; qIn.focus(); setChip(null); flyTo(x.latitude, x.longitude); choose(x.latitude, x.longitude, true); });
+      const li = el("li"); li.append(b); list.append(li);
+    });
+    if (!list.children.length) { searchNote("Tidak ada tempat di Indonesia dengan nama itu. Coba ejaan lain, pilih banjir di bawah, atau klik langsung di peta."); announce(list.textContent); }
+    else if (pickFirst) options()[0].click();
+    else announce(`${list.children.length} tempat ditemukan. Tekan panah bawah untuk memilih.`);
+  } catch { if (id === searchId) { searchNote("Pencarian tempat sedang tidak tersedia. Pilih banjir di bawah, atau klik langsung di peta untuk memilih tempat."); announce(list.textContent); } }
+  pickFirst = false;
+}
+qIn.addEventListener("input", e => {
+  clearTimeout(searchTimer); searchTimer = null; pickFirst = false;
   const q = e.target.value.trim();
-  if (q.length < 3) { list.hidden = true; return; }
-  searchTimer = setTimeout(async () => {
-    searchNote("Mencari…");
-    try {
-      const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=8&language=id&countryCode=ID`)
-        .then(r => { track(r, false); if (!r.ok) throw new Error(r.status); return r.json(); });
-      list.replaceChildren();
-      (r.results || []).forEach(x => {
-        const b = el("button", [x.name, x.admin2, x.admin1].filter(Boolean).join(", ")); b.type = "button";
-        b.addEventListener("click", () => { list.hidden = true; $("q").value = x.name; setChip(null); flyTo(x.latitude, x.longitude); choose(x.latitude, x.longitude); });
-        const li = el("li"); li.append(b); list.append(li);
-      });
-      if (!list.children.length) searchNote("Tidak ada tempat di Indonesia dengan nama itu. Coba ejaan lain, atau klik langsung di peta.");
-    } catch { searchNote("Pencarian tempat sedang tidak tersedia. Klik langsung di peta untuk memilih tempat."); }
-  }, 300);
+  if (q.length < 3) { searchId++; list.hidden = true; return; }
+  searchTimer = setTimeout(() => { searchTimer = null; search(q); }, 300);
 });
-// Escape or a click anywhere else closes the list
+// Enter takes the first place, searching at once if the list is not ready; the arrow keys walk the list
+qIn.addEventListener("keydown", e => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    const q = qIn.value.trim();
+    if (q.length < 3) return;
+    if (searchTimer === null && !list.hidden && options().length) options()[0].click();
+    else { clearTimeout(searchTimer); searchTimer = null; pickFirst = true; search(q); }
+  } else if (e.key === "ArrowDown" && !list.hidden && options().length) { e.preventDefault(); options()[0].focus(); }
+});
+list.addEventListener("keydown", e => {
+  const o = options(), i = o.indexOf(document.activeElement);
+  if (i < 0) return;
+  if (e.key === "ArrowDown") { e.preventDefault(); o[Math.min(i + 1, o.length - 1)].focus(); }
+  if (e.key === "ArrowUp") { e.preventDefault(); (i ? o[i - 1] : qIn).focus(); }
+});
+// Escape, a click anywhere else, or Tab out of the search closes the list. A press on a result keeps focus in the box
+// (Safari does not focus buttons on click), so the list is still there when the click lands.
+list.addEventListener("mousedown", e => e.preventDefault());
+$("search").addEventListener("focusout", e => { if (!$("search").contains(e.relatedTarget)) list.hidden = true; });
 $("search").addEventListener("keydown", e => { if (e.key === "Escape" && !list.hidden) { list.hidden = true; $("q").focus(); } });
 document.addEventListener("click", e => { if (!$("search").contains(e.target)) list.hidden = true; });
 
@@ -158,11 +217,21 @@ document.addEventListener("click", e => { if (!$("search").contains(e.target)) l
 const chips = [...site.known_floods].sort((a, c) => c.date.localeCompare(a.date)).map(k => {
   const c = el("button", k.nama, "chip"); c.type = "button"; c.setAttribute("aria-pressed", "false");
   c.title = `${k.nama}, ${dateTxt(k.date)}`;
-  c.addEventListener("click", () => { setChip(c); dateInput.value = k.date; hint(); flyTo(k.lat, k.lon); choose(k.lat, k.lon); });
+  c.addEventListener("click", () => { setChip(c); qIn.value = ""; list.hidden = true; clearTimeout(dateTimer); dateInput.value = k.date; hint(); flyTo(k.lat, k.lon); choose(k.lat, k.lon, true); });
   $("chips").append(c);
   return c;
 });
-function setChip(active) { chips.forEach(c => c.setAttribute("aria-pressed", String(c === active))); }
+const rove = k => chips.forEach((c, i) => (c.tabIndex = i === k ? 0 : -1));
+rove(0);
+$("chips").addEventListener("keydown", e => {
+  const i = chips.indexOf(document.activeElement);
+  const j = i < 0 ? null : { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: chips.length - 1 }[e.key];
+  if (j == null) return;
+  e.preventDefault();
+  const k = (j + chips.length) % chips.length;
+  rove(k); chips[k].focus(); chips[k].scrollIntoView({ block: "nearest", inline: "nearest" });
+});
+function setChip(active) { chips.forEach(c => c.setAttribute("aria-pressed", String(c === active))); if (active) rove(chips.indexOf(active)); }
 
 // ---------- Open-Meteo quota ----------
 // Every Open-Meteo response carries X-RateLimit-* headers: what the request cost, and the limit and remainder of the
@@ -184,28 +253,44 @@ function track(r, lookup = true) {
 function showQuota() {
   if (quota.limit == null) return;
   const u = usage(), sum = a => a.reduce((s, [, c]) => s + c, 0), hour = sum(u.filter(([t]) => Date.now() - t < 36e5)), day = sum(u);
-  const share = quota.remaining / quota.limit, low = share < 0.2;
+  const share = quota.remaining / quota.limit, low = share < 0.2, rem = nf.format(quota.remaining), lim = nf.format(quota.limit);
   $("quota").hidden = false; $("quota").classList.toggle("low", low);
   $("quota-bar").style.width = `${Math.min(1, share) * 100}%`;
-  $("quota-text").textContent = `Koneksi Anda masih punya ${nf.format(quota.remaining)} dari ${nf.format(quota.limit)} panggilan cuaca Open-Meteo untuk menit ini.`
+  $("quota-text").textContent = low ? `Kuota cuaca hampir habis, sisa ${rem} dari ${lim}` : `Kuota cuaca ${rem} dari ${lim} per menit`;
+  $("quota-full").textContent = `Koneksi Anda masih punya ${rem} dari ${lim} panggilan cuaca Open-Meteo untuk menit ini.`
     + (low ? " Kuotanya hampir habis, jadi tunggu sampai menit berikutnya sebelum mencari lagi." : "");
   $("quota-note").textContent = (lookupCost ? `Hasil terakhir memakai ${nf.format(lookupCost)} panggilan. ` : "")
     + `Peramban ini memakai ${nf.format(hour)} panggilan dalam satu jam terakhir dan ${nf.format(day)} dalam 24 jam terakhir. `
     + "Batas gratis Open-Meteo adalah 600 panggilan per menit, 5.000 per jam, dan 10.000 per hari. Sisa per menit sudah termasuk pemakaian orang lain di koneksi yang sama. Angka per jam dan per hari hanya dihitung dari peramban ini.";
 }
 
+// the notch opens its detail above itself; Escape or a click elsewhere closes it
+const qBtn = $("quota-btn"), qPanel = $("quota-panel");
+const openQuota = on => { qPanel.hidden = !on; qBtn.setAttribute("aria-expanded", String(on)); };
+qBtn.addEventListener("click", () => openQuota(qPanel.hidden));
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !qPanel.hidden) { openQuota(false); qBtn.focus(); } });
+document.addEventListener("click", e => { if (!$("quota").contains(e.target)) openQuota(false); });
+
 // ---------- weather requests ----------
+// Errors meant for the reader carry `user`; anything else is a fault of ours and gets a general sentence.
 class Quota extends Error {}
+const userError = msg => Object.assign(new Error(msg), { user: true });
+const memo = new Map();                                     // answers already fetched this session cost nothing again
 async function getJSON(url) {
+  if (memo.has(url)) return memo.get(url);
   let r;
-  try { r = await fetch(url); } catch { throw new Error("Layanan cuaca tidak dapat dihubungi. Periksa koneksi internet, lalu coba lagi."); }
+  try { r = await fetch(url, { signal: AbortSignal.timeout?.(20000) }); }
+  catch (e) { throw userError(e?.name === "TimeoutError" ? "Layanan cuaca tidak menjawab dalam 20 detik. Coba lagi sebentar lagi." : "Layanan cuaca tidak dapat dihubungi. Periksa koneksi internet, lalu coba lagi."); }
   track(r);
   if (r.status === 429) {
     const wait = parseInt(r.headers.get("retry-after"), 10);
-    throw new Quota(`Batas pemakaian gratis Open-Meteo untuk koneksi Anda sudah tercapai. ${Number.isFinite(wait) && wait > 0 ? `Coba lagi dalam ${nf.format(wait)} detik.` : "Coba lagi sebentar lagi."}`);
+    throw Object.assign(new Quota(`Batas pemakaian gratis Open-Meteo untuk koneksi Anda sudah tercapai. ${Number.isFinite(wait) && wait > 0 ? `Coba lagi dalam ${nf.format(wait)} detik.` : "Coba lagi sebentar lagi."}`),
+      { user: true, wait: Number.isFinite(wait) ? wait : 0 });
   }
-  if (!r.ok) throw new Error(`Layanan cuaca menjawab ${r.status}. Coba lagi sebentar lagi.`);
-  return r.json();
+  if (!r.ok) throw userError(`Layanan cuaca sedang bermasalah (kode ${r.status}). Coba lagi sebentar lagi.`);
+  const json = await r.json();
+  memo.set(url, json);
+  return json;
 }
 
 function result(b, rain7, rain30, soil) {
@@ -215,19 +300,31 @@ function result(b, rain7, rain30, soil) {
 const scored = (b, day, x) => ({ day, x, ...result(b, x.rain7, x.rain30, x.soil) });
 
 // ---------- prediction ----------
-function choose(lat, lon) {
+// While a new result loads, the panel keeps its height, so the page under it does not jump.
+const holdPanel = () => { const P = $("panel"); if (P.querySelector(".figure") && !P.style.minHeight) P.style.minHeight = `${P.offsetHeight}px`; };
+const releasePanel = () => ($("panel").style.minHeight = "");
+// After a choice on a narrow screen the result can sit off screen: bring it into view.
+const revealPanel = () => {
+  const r = $("panel").getBoundingClientRect();
+  if (r.top < 0 || r.top > innerHeight * 0.55) $("panel").scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+};
+function choose(lat, lon, user = false) {
+  runId++; localId++; lastLocalText = "";                    // a lookup still in flight for the old place must not land here
   if (marker) marker.remove();
   marker = L.marker([lat, lon], { icon: L.divIcon({ className: "", html: '<div class="spot"></div>', iconSize: [18, 18], iconAnchor: [9, 9] }), keyboard: false, interactive: false }).addTo(map);
   const hits = findBasins(geo, lon, lat);
   if (selected) geoLayer.resetStyle(layers.get(selected.id));
+  holdPanel();
   selected = null; view = null; tlStatus("Garis waktu muncul setelah Anda memilih tempat dan tanggal.");
-  const P = $("panel"); P.replaceChildren();
-  if (!hits.length) return P.append(el("p", "Titik itu berada di luar unit hidrologi Indonesia yang dipetakan. Coba pilih titik di daratan Indonesia.", "sub"));
+  const P = $("panel"); P.replaceChildren(); P.removeAttribute("aria-busy");
+  const none = msg => { releasePanel(); history.replaceState(null, "", location.pathname); P.append(el("p", msg, "sub")); announce(msg); };
+  if (!hits.length) return none("Titik itu berada di luar unit hidrologi Indonesia yang dipetakan. Coba pilih titik di daratan Indonesia.");
   // units nest (each includes everything upstream): take the smallest one that holds the point
   const ready = hits.filter(h => h.ok && B.has(h.id)).map(h => B.get(h.id)).sort((a, c) => a.stat[0] - c.stat[0]);
-  if (!ready.length) return P.append(el("p", "Unit ini belum tersedia karena riwayat cuacanya belum dihitung. Unit berwarna biru sudah bisa dipakai.", "sub"));
+  if (!ready.length) return none("Unit ini belum tersedia karena riwayat cuacanya belum dihitung. Unit berwarna biru sudah bisa dipakai.");
   selected = ready[0]; point = { lat, lon };
   layers.get(selected.id)?.setStyle({ weight: 3, color: css("--ink") }).bringToFront();
+  if (user) revealPanel();
   run();
 }
 
@@ -235,35 +332,62 @@ function choose(lat, lon) {
 // long request fails for any reason but the quota, the single 30-day request still gives the result, without a timeline.
 let view = null, range = TIMELINE, runId = 0;
 async function run() {
-  const b = selected, date = dateInput.value, p = plan(date, today()), id = ++runId;
-  view = null; lookupCost = 0;
+  const b = selected, date = dateInput.value, p = datePlan(), id = ++runId;
+  view = null; lookupCost = 0;                               // view = null also makes the old bars inert while this loads
+  const P = $("panel"), hadFocus = P.contains(document.activeElement);
+  holdPanel();
+  const place = el("h3", cap(name(b)), "place"); place.tabIndex = -1;
+  P.replaceChildren(place);
+  if (hadFocus) place.focus({ preventScroll: true });       // a retry button that just vanished hands focus to the heading
+  if (!p) { releasePanel(); P.append(el("p", RANGE_MSG, "error")); tlStatus(RANGE_MSG, true); announce(RANGE_MSG); return; }
   history.replaceState(null, "", `?lat=${point.lat.toFixed(3)}&lon=${point.lon.toFixed(3)}&date=${date}`);
-  const P = $("panel"); P.replaceChildren(el("div", name(b), "place"));
-  if (!p) { P.append(el("p", "Pilih tanggal paling jauh sembilan hari ke depan.", "error")); tlStatus("Pilih tanggal paling jauh sembilan hari ke depan.", true); return; }
+  P.setAttribute("aria-busy", "true");
   const loading = el("div", null, "loading");
   loading.append(el("p", `Mengambil data cuaca untuk ${b.points.length} titik di unit ini…`, "sub"));
   ["60%", "100%", "85%"].forEach(w => { const i = el("i"); i.style.width = w; loading.append(i); });
-  P.append(loading); tlStatus("Memuat garis waktu…");
+  P.append(loading); tlLoading();
   let pts, note = "";
   try {
     const ps = planSeries(date, today(), TIMELINE), s = seriesFrom(await getJSON(requestUrl(b.points, ps)), ps), idx = scoredDays(s);
     if (idx.at(-1) !== s.days.length - 1) throw new Error("the date has a gap in its own 30 days");
     pts = idx.filter(i => s.days[i] >= dateInput.min).slice(-TIMELINE).map(i => scored(b, s.days[i], inputsAt(s, i)));
+    if (!pts.length) throw new Error("no day to show");
   } catch (e) {
     try {
-      if (e instanceof Quota) throw e;
+      if (e instanceof Quota || id !== runId) throw e;     // a superseded lookup spends nothing more
       pts = [scored(b, date, inputsFrom(await getJSON(requestUrl(b.points, p)), p))];
-      note = "Garis waktu tidak tersedia untuk tanggal ini, karena data cuaca hari-hari sebelumnya tidak lengkap. Hasil di atas tetap dihitung dari 30 hari cuacanya sendiri.";
+      note = "Garis waktu tidak tersedia untuk tanggal ini karena data cuaca hari-hari sebelumnya tidak lengkap. Hasil di atas tetap dihitung dari cuaca 30 hari yang berakhir pada tanggal itu.";
     } catch (e2) {
-      if (id !== runId) return;
-      const msg = e2.message || "Layanan cuaca tidak dapat dihubungi.";
-      loading.remove(); P.append(el("p", msg, "error")); tlStatus(msg, true);
+      if (id === runId) fail(e2);
       return;
     }
   }
   if (id !== runId) return;
+  P.removeAttribute("aria-busy");
   view = { b, source: p.source, pts, sel: pts.length - 1, note };
   showDay(view.sel);
+}
+
+// A failed lookup says why in Indonesian and offers a retry; after a 429 the retry waits out Retry-After.
+function fail(e) {
+  const P = $("panel"), msg = e.user ? e.message
+    : "Data cuaca untuk tanggal ini belum lengkap atau tidak dapat dibaca, jadi hasilnya belum bisa dihitung. Coba tanggal lain, atau coba lagi.";
+  if (!e.user) console.warn(e);
+  P.querySelector(".loading")?.remove(); P.removeAttribute("aria-busy"); releasePanel();
+  const retry = el("button", "Coba lagi", "btn"); retry.type = "button";
+  retry.addEventListener("click", () => { if (selected && !retry.disabled) run(); });
+  P.append(el("p", msg, "error"), retry);
+  if (e.wait > 0) {
+    let left = e.wait; retry.disabled = true;
+    const tick = () => {
+      if (!retry.isConnected) return;
+      if (left <= 0) { retry.disabled = false; retry.textContent = "Coba lagi"; return; }
+      retry.textContent = `Bisa dicoba lagi dalam ${nf.format(left--)} detik`; setTimeout(tick, 1000);
+    };
+    tick();
+  }
+  tlStatus("Garis waktu menunggu hasil di atas.");
+  announce(msg);
 }
 
 // Show day k of the timeline: the result panel, the bars and the local rain all follow it.
@@ -277,6 +401,7 @@ function showDay(k) {
   const key = `${v.b.id}|${d.day}|${cellKey(point.lat, point.lon)}`;
   localRain(v.b, p, render(v.b, p, d, key), key);
   drawTimeline();
+  announce(`${cap(name(v.b))}, ${dateTxt(d.day)}. Peringkat ${rankTxt(d.pct)}, tingkat ${LV_NAME[d.level]}.`);
 }
 // A day of another source would give a different number on a fresh load of its link, so it is fetched afresh.
 function stepTo(k) {
@@ -300,24 +425,28 @@ $("tl-next").addEventListener("click", () => { if (!view) return; view.sel < vie
 }));
 
 // Rain on the 0.25-degree cell at the chosen point, next to the unit's level. It never blocks or replaces that level.
-let localId = 0;
+let localId = 0, lastLocalText = "";
 async function localRain(b, p, { slot, level }, key) {
   const lid = ++localId, k = cellKey(point.lat, point.lon);
-  if (!cells.cells[k]) return;                             // sea, or a cell with no record
+  const clear = () => { if (lid === localId) { slot.textContent = ""; slot.classList.remove("stale"); lastLocalText = ""; } };
+  if (!cells.cells[k]) return clear();                     // sea, or a cell with no record
+  // Quick clicks step through many days: only the day the selection rests on is fetched (about 9 calls each), and the
+  // dimmed text of the previous day covers the wait. Days already fetched answer at once.
+  const url = localUrl(cellPoints(point.lat, point.lon), p);
+  if (!memo.has(url)) { await new Promise(r => setTimeout(r, 250)); if (lid !== localId) return; }
   try {
-    const r = await fetch(localUrl(cellPoints(point.lat, point.lon), p));
-    track(r);
-    if (!r.ok) return;
-    const mm = rain7From(await r.json()), share = rainShare(cells, k, mm);
+    const mm = rain7From(await getJSON(url)), share = rainShare(cells, k, mm);
     if (lid !== localId) return;
+    slot.classList.remove("stale");
     slot.textContent = `Di sekitar titik ini (sel 28 km), hujan 7 hari mencapai ${nf.format(mm)} mm. Angka itu lebih tinggi daripada ${share >= 1 ? "hari mana pun" : pctTxt(share) + " hari"} di sel ini dari ${span(cells.record_years)}.`
       + (share >= 0.95 && (level === "Typical" || level === "Elevated")
         ? ` Hujan di titik ini jauh di atas normalnya walaupun rata-rata unit tidak. Unit ini luas (${nf.format(areaOf(b))} km²), jadi banjir lokal tetap mungkin terjadi.` : "");
+    lastLocalText = slot.textContent;
     const text = `${nf.format(mm)} mm, di atas ${share >= 1 ? "semua" : pctTxt(share)} hari`;
     saved.filter(s => s.key === key && !s.local).forEach(s => (s.local = text));
     lastLocal = { key, text };
     renderCompare();
-  } catch { /* the unit's result stands on its own */ }
+  } catch { clear(); /* the unit's result stands on its own */ }
 }
 
 // display position on the gauge and the timeline: the top bands are stretched so 99–100% stays visible
@@ -342,13 +471,16 @@ function gauge() {
 
 function render(b, p, d, key) {
   const x = d.x, P = $("panel");
-  const head = el("div"); head.append(el("div", name(b), "place"), el("div", `Luas unit ${nf.format(areaOf(b))} km². Tanggal ${dateTxt(p.end)}.`, "sub"));
+  const place = el("h3", cap(name(b)), "place"); place.tabIndex = -1;
+  const head = el("div"); head.append(place, el("div", `Luas unit ${nf.format(areaOf(b))} km². Tanggal ${dateTxt(p.end)}.`, "sub"));
   const badge = el("div", null, "badge"), lvt = el("span"), mine = el("span", null, "mine");
   badge.append(lvt, mine);
   const fig = el("div", null, "figure"), num = el("span");
   fig.append(num, el("small", "dari semua hari"));
   const g = gauge(), sentence = el("p"), mean = el("p", null, "meaning"), reach = el("p", null, "note"), slot = el("p", null, "local");
   const yrs = span(b.record_years || "1999-2026");
+  // the previous day's local rain stays, dimmed, until this day's arrives, so the panel does not jump
+  if (cells.cells[cellKey(point.lat, point.lon)]) { slot.textContent = lastLocalText || "Memuat hujan di sekitar titik ini…"; slot.classList.add("stale"); }
 
   const show = (rain7, rain30, soil, scenario) => {
     const { pct, level, zone: z } = result(b, rain7, rain30, soil);
@@ -356,68 +488,83 @@ function render(b, p, d, key) {
     mine.textContent = scenario ? "skenario Anda" : "";
     mine.hidden = !scenario;
     paintZone(badge, z);
-    num.textContent = pctTxt(pct);
+    num.textContent = rankTxt(pct);
     g.set(pct);
     layers.get(b.id)?.setStyle({ fillColor: css(z.color), color: css("--ink"), fillOpacity: 0.55, weight: 3 });
     sentence.textContent = pct >= 1 ? `Kondisi ini lebih rawan banjir daripada hari mana pun dalam catatan unit ini tahun ${yrs}.`
-      : `Kondisi ini lebih rawan banjir daripada ${pctTxt(pct)} hari dalam catatan unit ini tahun ${yrs}.`;
+      : `Kondisi ini lebih rawan banjir daripada ${rankTxt(pct)} hari dalam catatan unit ini tahun ${yrs}.`;
     mean.replaceChildren(el("strong", "Artinya,"), ` ${meaning(z)[0].toLowerCase()}${meaning(z).slice(1)}`);
     reach.textContent = level === "Typical"
       ? `Tingkat Biasa tidak berarti aman, karena ${pctTxt(site.typical_share)} hari banjir yang terpetakan satelit terjadi pada hari bertingkat Biasa.`
-      : `Dalam pengujian, ${pctTxt(site.reach[level])} hari banjir yang terpetakan satelit di Indonesia mencapai tingkat ${LV_NAME[level]} atau lebih.`;
-    return level;
+      : `Dalam uji di Indonesia, ${pctTxt(site.reach[level])} hari banjir yang terpetakan satelit mencapai tingkat ${LV_NAME[level]}${level === "Very high" ? "" : " atau lebih"}.`;
+    return { pct, level };
   };
 
   const facts = el("dl", null, "facts");
   const fact = (k, v, extra) => { const dd = el("dd", v); if (extra) dd.append(el("span", ` ${extra}`)); facts.append(el("dt", k), dd); };
   fact("Hujan 7 hari terakhir", `${nf.format(x.rain7)} mm`, `(median ${nf.format(b.r7_med)})`);
   fact("Hujan 30 hari terakhir", `${nf.format(x.rain30)} mm`, `(median ${nf.format(b.r30_med)})`);
-  fact("Kebasahan tanah lapisan atas", `${nf.format(wetnessPct(b, x.soil))}% dari rentang unit`);
+  fact("Kelembapan tanah lapisan atas", `${nf.format(wetnessPct(b, x.soil))}% dari rentang unit`);
   fact("Luas unit", `${nf.format(areaOf(b))} km²`);
   fact("Cuaca", `${p.source === "era5" ? "Reanalisis ERA5" : "ECMWF IFS"} dari ${b.points.length} titik`);
   fact("Rentang data", `${dateTxt(p.start)} sampai ${dateTxt(p.end)}`);
 
   // save the real result (never a scenario) for the comparison table
+  // a saved result stays focusable: the button says "Sudah disimpan" and ignores clicks instead of disabling itself
   const save = el("button", null, "btn primary");
   save.type = "button";
-  const markSaved = () => { const on = saved.some(s => s.key === key); save.textContent = on ? "Sudah disimpan" : "Simpan untuk dibandingkan"; save.disabled = on; };
+  const markSaved = () => { const on = saved.some(s => s.key === key); save.textContent = on ? "Sudah disimpan" : "Simpan untuk dibandingkan"; save.setAttribute("aria-disabled", String(on)); };
   save.addEventListener("click", () => {
+    if (save.getAttribute("aria-disabled") === "true") return;
     saved.push({ key, place: name(b), day: p.end, pct: d.pct, level: d.level, zone: d.zone, area: areaOf(b), local: lastLocal?.key === key ? lastLocal.text : null });
     if (saved.length > 8) saved.shift();
     renderCompare(); markSaved();
   });
   markSaved();
+  refreshSave = markSaved;
   const actions = el("div", null, "actions"); actions.append(save);
 
-  const play = el("details", null, "play"), body = el("div", null, "play-body"), reset = el("button", "Kembali ke data asli", "btn");
-  play.append(el("summary", "Ubah skenario hujan dan tanah"), body);
+  const play = el("details", null, "play"), body = el("div", null, "play-body"), reset = el("button", "Kembali ke data asli", "btn"), summary = el("summary", "Ubah skenario hujan dan tanah");
+  play.append(summary, body);
   reset.type = "button"; reset.hidden = true;
   body.append(el("p", "Geser untuk melihat bagaimana hujan dan tanah yang lebih basah mengubah tingkatnya. Hasil yang disimpan selalu memakai data asli.", "note"));
   const start = [x.rain7, x.rain30, wetnessPct(b, x.soil)];
-  const sliders = [["Hujan 7 hari terakhir", "mm", Math.max(b.r7_max, x.rain7)], ["Hujan 30 hari terakhir", "mm", Math.max(b.r30_max, x.rain30)], ["Kebasahan tanah lapisan atas", "%", 100]]
+  const sliders = [["Hujan 7 hari terakhir", " mm", Math.max(b.r7_max, x.rain7)], ["Hujan 30 hari terakhir", " mm", Math.max(b.r30_max, x.rain30)], ["Kelembapan tanah lapisan atas", "%", 100]]
     .map(([label, unit, max], i) => {
-      const box = el("div", null, "slider"), top = el("div", null, "top"), out = el("output"), s = el("input"), lab = el("label", label);
+      const box = el("div", null, "slider"), top = el("div", null, "top"), out = el("span", null, "out"), s = el("input"), lab = el("label", label);
       s.type = "range"; s.min = 0; s.max = String(Math.ceil(max)); s.step = 1; s.value = String(Math.round(start[i]));
-      s.id = "s" + i; lab.htmlFor = s.id; out.htmlFor = s.id;
+      s.id = "s" + i; lab.htmlFor = s.id; out.setAttribute("aria-hidden", "true");
       top.append(lab, out); box.append(top, s); body.append(box);
       return { s, out, unit };
     });
   body.append(reset);
-  const label = () => sliders.forEach(({ s, out, unit }) => (out.textContent = `${s.value} ${unit}`));
-  sliders.forEach(({ s }) => s.addEventListener("input", () => {
+  const label = () => sliders.forEach(({ s, out, unit }) => { out.textContent = `${s.value}${unit}`; s.setAttribute("aria-valuetext", `${s.value}${unit}`); });
+  let said = null;
+  sliders.forEach(({ s }, i) => s.addEventListener("input", () => {
+    // 30-day rain always holds the 7-day rain, so the two sliders push each other
+    if (i === 0 && +s.value > +sliders[1].s.value) sliders[1].s.value = s.value;
+    if (i === 1 && +s.value < +sliders[0].s.value) sliders[0].s.value = s.value;
     label();
     const r7 = +sliders[0].s.value, r30 = Math.max(+sliders[1].s.value, r7), w = +sliders[2].s.value / 100;
-    show(r7, r30, b.s_lo + w * (b.s_hi - b.s_lo), true);
+    const r = show(r7, r30, b.s_lo + w * (b.s_hi - b.s_lo), true);
     reset.hidden = false;
+    clearTimeout(said);                                    // one announcement once the slider rests, never one per step
+    said = setTimeout(() => announce(`Skenario Anda, peringkat ${rankTxt(r.pct)}, tingkat ${LV_NAME[r.level]}.`), 600);
   }));
   reset.addEventListener("click", () => {
+    clearTimeout(said);
     sliders.forEach(({ s }, i) => (s.value = String(Math.round(start[i]))));
     label(); show(x.rain7, x.rain30, x.soil, false); reset.hidden = true;
+    summary.focus();
+    announce(`Kembali ke data asli, peringkat ${rankTxt(d.pct)}, tingkat ${LV_NAME[d.level]}.`);
   });
   label();
 
+  const hadFocus = P.contains(document.activeElement);
   P.replaceChildren(head, badge, fig, sentence, g.box, mean, reach, slot, facts, actions, play);
-  const level = show(x.rain7, x.rain30, x.soil, false);
+  if (hadFocus) place.focus({ preventScroll: true });
+  releasePanel();
+  const { level } = show(x.rain7, x.rain30, x.soil, false);
   return { slot, level };
 }
 
@@ -427,22 +574,38 @@ function tlStatus(text, isError) {
   tlButtons.forEach(id => ($(id).disabled = true));
   $("tl-sub").textContent = "Pilih tempat untuk melihat peringkat hariannya.";
   $("tl-note").textContent = "";
-  $("tl-body").replaceChildren(el("p", text, `tl-status ${isError ? "error" : "sub"}`));
+  const body = $("tl-body"); body.classList.remove("busy"); body.removeAttribute("aria-busy");
+  body.replaceChildren(el("p", text, `tl-status ${isError ? "error" : "sub"}`));
 }
+// A re-run for the same place keeps the old bars, dimmed and inert, and leaves the buttons where they are, so the
+// page does not jump and the focused button keeps its focus; a first run shows a loading line.
+function tlLoading() {
+  const body = $("tl-body");
+  if (body.querySelector(".tl-bars")) { body.classList.add("busy"); body.setAttribute("aria-busy", "true"); }
+  else tlStatus("Memuat garis waktu…");
+  $("tl-sub").textContent = `Memuat peringkat harian ${name(selected)}…`;
+}
+// disabling the focused button would drop focus to the page, so focus moves to its partner first
+const setDisabled = (id, on) => {
+  const btn = $(id), other = $(id === "tl-next" ? "tl-prev" : "tl-next");
+  if (on && document.activeElement === btn && !other.disabled) other.focus();
+  btn.disabled = on;
+};
 function drawTimeline() {
   const v = view, start = firstShown(), shown = v.pts.slice(start), sel = v.pts[v.sel], H = 220, n = shown.length;
-  $("tl-prev").disabled = v.sel === start && addDays(sel.day, -1) < dateInput.min;
-  $("tl-next").disabled = v.sel === v.pts.length - 1 && addDays(sel.day, 1) > dateInput.max;
+  $("tl-body").classList.remove("busy"); $("tl-body").removeAttribute("aria-busy");
+  setDisabled("tl-prev", v.sel === start && addDays(sel.day, -1) < dateInput.min);
+  setDisabled("tl-next", v.sel === v.pts.length - 1 && addDays(sel.day, 1) > dateInput.max);
   $("tl-30").disabled = $("tl-60").disabled = v.pts.length <= 30;
   $("tl-30").setAttribute("aria-pressed", String(range === 30)); $("tl-60").setAttribute("aria-pressed", String(range === 60));
-  $("tl-sub").textContent = `Peringkat harian dari ${dateTxt(shown[0].day)} sampai ${dateTxt(shown[n - 1].day)}. Tanggal yang dipilih adalah ${dateTxt(sel.day)}, dengan peringkat ${pctTxt(sel.pct)} dan tingkat ${LV_NAME[sel.level]}.`;
+  $("tl-sub").textContent = `Peringkat harian dari ${dateTxt(shown[0].day)} sampai ${dateTxt(shown[n - 1].day)}. Tanggal yang dipilih adalah ${dateTxt(sel.day)}, dengan peringkat ${rankTxt(sel.pct)} dan tingkat ${LV_NAME[sel.level]}.`;
 
   const tl = el("div", null, "tl"), y = el("div", null, "tl-y"), scroll = el("div", null, "tl-scroll"), plot = el("div", null, "tl-plot");
   y.setAttribute("aria-hidden", "true");
   [[0, "0%"], [0.7, "70"], [0.8, "80"], [0.95, "95"], [0.99, "99"], [1, "100"]].forEach(([p, t]) => { const s = el("span", t); s.style.bottom = `${gaugePos(p) * H}px`; y.append(s); });
   const top = shown.reduce((m, d) => (d.pct > m.pct ? d : m), shown[0]), low = shown.reduce((m, d) => (d.pct < m.pct ? d : m), shown[0]);
   plot.setAttribute("role", "img");
-  plot.setAttribute("aria-label", `Peringkat harian ${name(v.b)} dari ${dateTxt(shown[0].day)} sampai ${dateTxt(shown[n - 1].day)}. Terendah ${pctTxt(low.pct)} pada ${dateTxt(low.day)}, tertinggi ${pctTxt(top.pct)} pada ${dateTxt(top.day)}. Pada tanggal yang dipilih, ${dateTxt(sel.day)}, peringkatnya ${pctTxt(sel.pct)} dengan tingkat ${LV_NAME[sel.level]}.`);
+  plot.setAttribute("aria-label", `Peringkat harian ${name(v.b)} dari ${dateTxt(shown[0].day)} sampai ${dateTxt(shown[n - 1].day)}. Terendah ${rankTxt(low.pct)} pada ${dateTxt(low.day)}, tertinggi ${rankTxt(top.pct)} pada ${dateTxt(top.day)}. Pada tanggal yang dipilih, ${dateTxt(sel.day)}, peringkatnya ${rankTxt(sel.pct)} dengan tingkat ${LV_NAME[sel.level]}.`);
 
   const bars = el("div", null, "tl-bars");
   [0.8, 0.95, 0.99].forEach(t => { const l = el("div", null, "tl-line"); l.style.bottom = `${gaugePos(t) * H}px`; bars.append(l); });
@@ -451,10 +614,10 @@ function drawTimeline() {
     s.style.height = `${Math.max(3, gaugePos(d.pct) * H)}px`;
     paintZone(s, d.zone);
     if (start + j === v.sel) s.classList.add("sel");
-    s.title = `${dateTxt(d.day)}, ${pctTxt(d.pct)}, ${LV_NAME[d.level]}`;
+    s.title = `${dateTxt(d.day)}, ${rankTxt(d.pct)}, ${LV_NAME[d.level]}`;
     bars.append(s);
   });
-  bars.addEventListener("click", e => { const k = e.target.dataset?.k; if (k != null) stepTo(+k); });
+  bars.addEventListener("click", e => { const k = e.target.dataset?.k; if (view && k != null) stepTo(+k); });
 
   // date labels: the selected day always, then the ends and the middle where they do not crowd it
   const xs = el("div", null, "tl-x"), selJ = v.sel - start, marks = [selJ];
@@ -478,6 +641,7 @@ function drawTimeline() {
   // on a narrow screen the plot scrolls: start with the selected day in view, not the oldest one
   const selEl = bars.querySelector(".sel");
   if (selEl) scroll.scrollLeft = Math.max(0, selEl.offsetLeft + selEl.offsetWidth / 2 - scroll.clientWidth / 2);
+  scrollable(scroll, "Batang garis waktu, bisa digeser ke samping");
 
   // IFS days more than five days old reopen from ERA5 (the source their own link would use), so they can differ a little
   const switchDay = addDays(today(), -6), older = v.source === "ifs" && shown.some(d => d.day <= switchDay);
@@ -489,7 +653,7 @@ function drawTimeline() {
 
 // ---------- comparison ----------
 const saved = [];
-let lastLocal = null;
+let lastLocal = null, refreshSave = null;
 function renderCompare() {
   $("h-banding").textContent = saved.length ? `Dibandingkan (${saved.length})` : "Dibandingkan";
   $("banding-sub").textContent = saved.length ? "Hasil yang Anda simpan tetap ada selama halaman ini terbuka."
@@ -503,19 +667,25 @@ function renderCompare() {
     const tr = el("tr"), lvl = el("span", LV_NAME[s.level], "lvl"), cell = el("td"), del = el("button", "Hapus", "btn");
     paintZone(lvl, s.zone); cell.append(lvl);
     del.type = "button"; del.setAttribute("aria-label", `Hapus ${s.place}, ${dateTxt(s.day)}`);
-    del.addEventListener("click", () => { saved.splice(i, 1); renderCompare(); if (view) showDay(view.sel); });
+    del.addEventListener("click", () => {
+      saved.splice(i, 1); renderCompare(); refreshSave?.();
+      const left = [...$("banding-tbl").querySelectorAll("tbody button")];
+      (left[Math.min(i, left.length - 1)] || $("h-banding")).focus();
+    });
     const delCell = el("td"); delCell.append(del);
-    tr.append(el("td", `${s.place}, ${dateTxt(s.day)}`), cell, el("td", pctTxt(s.pct), "num pct"), el("td", s.local || "-", "num"), el("td", `${nf.format(s.area)} km²`, "num"), delCell);
+    tr.append(el("td", `${s.place}, ${dateTxt(s.day)}`), cell, el("td", rankTxt(s.pct), "num pct"), el("td", s.local || "-", "num"), el("td", `${nf.format(s.area)} km²`, "num"), delCell);
     body.append(tr);
   });
   table.append(thead, body);
   $("banding-tbl").replaceChildren(table);
+  scrollable($("banding-tbl"), "Tabel perbandingan, bisa digeser ke samping");
 }
 
 // ---------- start: link parameters, or an inviting empty state ----------
 const qs = new URLSearchParams(location.search);
 if (qs.get("date")) { dateInput.value = qs.get("date"); hint(); }
-if (qs.get("lat") && qs.get("lon")) { map.setView([+qs.get("lat"), +qs.get("lon")], 7.5); choose(+qs.get("lat"), +qs.get("lon")); }
+const qlat = parseFloat(qs.get("lat")), qlon = parseFloat(qs.get("lon"));
+if (qlat > -12 && qlat < 7 && qlon > 94 && qlon < 142) { map.setView([qlat, qlon], 7.5); choose(qlat, qlon); }
 else {
   const box = el("div", null, "empty"), steps = el("ol", null, "steps");
   [["1", "Pilih tempat", "Klik unit berwarna biru di peta, cari nama tempat, atau pilih salah satu banjir terkenal di atas."],

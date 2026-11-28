@@ -24,7 +24,9 @@
   color-scheme: light;
 }
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; }
+[hidden] { display: none !important; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+html { scroll-behavior: smooth; scroll-padding-bottom: 64px; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 18px; line-height: 1.5; overflow-x: hidden; font-variant-numeric: tabular-nums; }
 .wrap { max-width: 82rem; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
@@ -84,13 +86,19 @@ nav.links a { color: #fff; font-size: 1rem; padding: 0.6rem 0.75rem; min-height:
 #results .sub { padding: 0.6rem 0.9rem; font-weight: 400; }
 .controls .btn { align-self: end; }
 .source-hint { flex-basis: 100%; font-size: 0.95rem; color: var(--ink-2); }
-/* Open-Meteo quota: the minute's remainder from its response headers, plus this browser's own use */
-.quota { flex-basis: 100%; display: grid; gap: 0.35rem; padding: 0.75rem 0.9rem; border: 2px solid var(--ink); }
-.quota p { max-width: none; }
-.quota-track { height: 12px; background: var(--soft); box-shadow: inset 0 0 0 1px var(--ink); }
-.quota-track i { display: block; height: 100%; width: 0; background: var(--ink); }
-.quota.low .quota-track i { background: var(--high); }
-.quota.low #quota-text { font-weight: 700; }
+/* Open-Meteo quota: a short notch on the bottom edge with the minute's remainder from the response headers; a tap
+   opens the detail (this browser's own use per hour and per day) above it. The page keeps room for it at the end. */
+.notch { position: fixed; left: 50%; bottom: 0; transform: translateX(-50%); z-index: 1500; display: grid; justify-items: center; width: max-content; max-width: calc(100vw - 32px); }
+.notch-btn { display: inline-flex; align-items: center; gap: 0.6rem; min-height: 44px; padding: 0.3rem 1rem calc(0.3rem + env(safe-area-inset-bottom, 0px)); font: inherit; font-size: 0.9rem; font-weight: 700; line-height: 1.25; text-align: left; color: #fff; background: var(--ink); border: 2px solid #fff; border-bottom: 0; border-radius: 12px 12px 0 0; }
+.notch-btn:hover { background: #2b2c2c; }
+.notch-meter { flex: none; width: 2.6rem; height: 8px; background: #5a5a5a; }
+.notch-meter i { display: block; height: 100%; width: 0; background: #fff; }
+.notch.low .notch-btn { background: var(--high); }
+.notch.low .notch-meter { background: #7a2a08; }
+.notch-panel { width: min(30rem, calc(100vw - 32px)); margin-bottom: -2px; display: grid; gap: 0.45rem; padding: 0.9rem 1rem; background: var(--bg); color: var(--ink); border: 2px solid var(--ink); font-size: 0.95rem; }
+.notch-panel p { max-width: none; }
+@media (max-width: 420px) { .notch-btn { font-size: 0.85rem; padding-inline: 0.8rem; } .notch-meter { width: 2rem; } }
+body { padding-bottom: 56px; }
 
 .shortcuts { display: grid; gap: 0.5rem; padding-bottom: 1.25rem; }
 .shortcuts .label { font-size: 1.05rem; font-weight: 700; }
@@ -131,6 +139,8 @@ nav.links a { color: #fff; font-size: 1rem; padding: 0.6rem 0.75rem; min-height:
 .meaning { padding: 0.8rem 1rem; background: var(--soft); font-size: 1rem; }
 .local:empty { display: none; }
 .local { font-size: 1rem; background: var(--basin-soft); padding: 0.7rem 1rem; }
+.local.stale { color: var(--muted); }
+#tl-body.busy { opacity: 0.4; pointer-events: none; }
 
 dl.facts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); margin: 0; border-top: 2px solid var(--rule); font-size: 1rem; }
 dl.facts dt, dl.facts dd { margin: 0; padding: 0.55rem 0; border-bottom: 1px solid var(--rule); }
@@ -221,6 +231,11 @@ ul.notes li { padding: 1rem 0; border-bottom: 1px solid var(--rule); font-size: 
 .avatar { flex: none; width: 3.2rem; height: 3.2rem; display: grid; place-items: center; font-weight: 800; color: #fff; background: var(--ink); }
 .member .who { font-weight: 800; }
 footer.wrap { margin-top: 3rem; padding-block: 1.5rem 3rem; border-top: 4px solid var(--rule); font-size: 0.95rem; color: var(--ink-2); display: grid; gap: 0.5rem; }
+/* forced colours (Windows contrast themes): the data marks keep their fills, and the selected bar is outlined */
+@media (forced-colors: active) {
+  .track span, .tl-bars span, .tl-rain span, .swatch, .range, .lvl, .badge, .lift .barbox i, .notch-meter, .notch-meter i { forced-color-adjust: none; }
+  .tl-bars span.sel { outline: 3px solid Highlight; }
+}
 /* touch: every control at least 44px tall; inline text links are exempt */
 @media (pointer: coarse) {
   .leaflet-touch .leaflet-bar a { width: 44px; height: 44px; line-height: 44px; }
@@ -228,6 +243,7 @@ footer.wrap { margin-top: 3rem; padding-block: 1.5rem 3rem; border-top: 4px soli
 </style>
 </head>
 <body>
+<header>
 <div class="topbar">
   <div class="wrap top">
     <a class="brand" href="./" aria-label="Indonesia Flood What-If, halaman utama">
@@ -240,16 +256,18 @@ footer.wrap { margin-top: 3rem; padding-block: 1.5rem 3rem; border-top: 4px soli
   </div>
 </div>
 <div class="warn"><p class="wrap"><strong>Bukan layanan peringatan banjir.</strong> Dalam keadaan darurat, ikuti arahan BMKG dan BNPB.</p></div>
+</header>
 
-<header class="wrap hero">
+<main>
+<div class="wrap hero">
   <div class="eyebrow">Banjir sungai di Indonesia, dengan cuaca langsung</div>
   <h1>Seberapa rawan banjir tempat ini pada hari itu?</h1>
   <p class="lead">Cari tempat atau klik peta, pilih tanggal dari 1950 sampai sembilan hari ke depan, lalu lihat seberapa rawan banjir unit hidrologi di tempat itu dibandingkan dengan semua hari dalam catatannya sendiri. Data cuacanya diambil langsung dari Open-Meteo.</p>
   <div class="stats" id="stats"></div>
-</header>
+</div>
 
-<main>
-<section class="wrap" id="alat" aria-label="Alat What-If">
+<section class="wrap" id="alat" aria-labelledby="h-alat">
+  <h2 class="sr-only" id="h-alat">Pilih tempat dan tanggal</h2>
   <div class="controls">
     <div class="field grow" id="search">
       <label for="q">Tempat di Indonesia</label>
@@ -262,22 +280,17 @@ footer.wrap { margin-top: 3rem; padding-block: 1.5rem 3rem; border-top: 4px soli
     </div>
     <button class="btn" id="today" type="button">Hari ini</button>
     <div class="source-hint" id="source-hint"></div>
-    <div class="quota" id="quota" hidden>
-      <div class="quota-track" aria-hidden="true"><i id="quota-bar"></i></div>
-      <p id="quota-text"></p>
-      <p class="note" id="quota-note"></p>
-    </div>
   </div>
   <div class="shortcuts">
     <div class="label" id="chips-label">Atau pilih salah satu banjir terkenal di bawah ini.</div>
-    <div class="chips" id="chips" role="group" aria-labelledby="chips-label"></div>
+    <div class="chips" id="chips" role="toolbar" aria-labelledby="chips-label"></div>
   </div>
   <div class="work">
     <div class="mapbox">
-      <div id="map" role="application" aria-label="Peta unit hidrologi di Indonesia. Klik sebuah unit berwarna biru untuk melihat hasilnya."></div>
+      <div id="map" role="application" aria-label="Peta unit hidrologi di Indonesia. Klik sebuah unit untuk melihat hasilnya. Dengan papan ketik, geser peta dengan tombol panah, lalu tekan Enter untuk memilih unit di tengah peta."></div>
       <p class="note">Unit hidrologi adalah satuan HydroBASINS level 6 beserta seluruh wilayah hulunya. Sebuah unit bisa berupa daerah tangkapan satu sungai atau gabungan beberapa daerah tangkapan pesisir kecil, dan unit ini tidak sama dengan DAS resmi. Unit yang dipilih diwarnai sesuai hasilnya.</p>
     </div>
-    <div class="panel" id="panel" aria-live="polite"><p class="sub">Memuat peta dan data unit…</p></div>
+    <div class="panel" id="panel"><p class="sub">Memuat peta dan data unit…</p></div>
   </div>
 </section>
 
@@ -301,7 +314,7 @@ footer.wrap { margin-top: 3rem; padding-block: 1.5rem 3rem; border-top: 4px soli
 </section>
 
 <section class="wrap block" id="banding" aria-labelledby="h-banding">
-  <h2 id="h-banding">Dibandingkan</h2>
+  <h2 id="h-banding" tabindex="-1">Dibandingkan</h2>
   <p class="sub" id="banding-sub">Belum ada hasil yang disimpan. Tekan "Simpan untuk dibandingkan" pada sebuah hasil untuk menaruhnya di sini. Hasil yang disimpan tetap ada selama halaman ini terbuka.</p>
   <div class="tbl" id="banding-tbl"></div>
 </section>
@@ -326,6 +339,7 @@ footer.wrap { margin-top: 3rem; padding-block: 1.5rem 3rem; border-top: 4px soli
     <div class="member"><div class="avatar" aria-hidden="true">H</div><div><div class="who">Harun</div><div class="sub">Universitas Gadjah Mada</div></div></div>
   </div>
 </section>
+<p class="sr-only" id="status" role="status"></p>
 </main>
 
 <footer class="wrap">
@@ -333,6 +347,14 @@ footer.wrap { margin-top: 3rem; padding-block: 1.5rem 3rem; border-top: 4px soli
   <div>Lihat juga halaman pendamping, <a href="atlas/">Indonesia Blind Spot Atlas</a>. Peta itu menunjukkan seberapa jauh unit-unit di Indonesia dari data pos duga air terbuka.</div>
   <div>Halaman ini dibuat untuk penelitian dan pendidikan, dan bukan layanan peringatan banjir. Dalam keadaan darurat, ikuti arahan BMKG dan BNPB.</div>
 </footer>
+
+<aside class="notch" id="quota" aria-label="Kuota cuaca Open-Meteo" hidden>
+  <div class="notch-panel" id="quota-panel" hidden>
+    <p id="quota-full"></p>
+    <p class="note" id="quota-note"></p>
+  </div>
+  <button class="notch-btn" id="quota-btn" type="button" aria-expanded="false" aria-controls="quota-panel"><span class="notch-meter" aria-hidden="true"><i id="quota-bar"></i></span><span id="quota-text"></span></button>
+</aside>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script type="module" src="app.js"></script>
