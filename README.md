@@ -30,7 +30,7 @@ Karena itu kami membangun model yang tidak membutuhkan pos duga air. Model dilat
 | 4 | Pengumpulan data, preprocessing, pembangunan model, evaluasi | Keempat tahap ada di notebook secara berurutan dan dapat dijalankan ulang dari awal dalam sekitar 4 menit | [Bagian 4](#4-alur-kerja-dari-data-sampai-evaluasi) |
 | 5 | Hasil dikumpulkan sesuai jadwal | Seluruh hasil disiapkan untuk batas waktu 28 November 2026 | [Bagian 9](#9-jadwal-orisinalitas-dan-atribusi) |
 | 6 | Framework atau bahasa bebas | Python 3.12 untuk data, model dan notebook; JavaScript untuk situs | [Bagian 7](#7-bahasa-framework-dan-library) |
-| 7 | Library bebas | scikit-learn, NumPy, pandas, Shapely, Matplotlib dan lainnya; di situs Leaflet dan Motion | [Bagian 7](#7-bahasa-framework-dan-library) |
+| 7 | Library bebas | scikit-learn, NumPy, pandas, Shapely, Matplotlib dan lainnya; di situs Leaflet | [Bagian 7](#7-bahasa-framework-dan-library) |
 | 8 | Menyerahkan source code dan dataset | Source code: notebook, skrip Python dan situs di repositori ini. Dataset: data turunan ada di repositori; data mentah diunduh otomatis oleh notebook dari DOI yang dicantumkan | [Bagian 8](#8-source-code-dan-dataset-yang-diserahkan) |
 | 9 | Dikumpulkan sebelum batas waktu | Batas waktu 28 November 2026 | [Bagian 9](#9-jadwal-orisinalitas-dan-atribusi) |
 | 10 | Karya orisinal tim, belum pernah dilombakan | Dikembangkan oleh tim untuk kompetisi ini dan belum pernah diikutsertakan pada kompetisi lain | [Bagian 9](#9-jadwal-orisinalitas-dan-atribusi) |
@@ -175,7 +175,7 @@ node ../tests/whatif.test.mjs   # memeriksa logika situs terhadap hasil Python
 |---|---|---|
 | Notebook dan skrip | Python 3.12 | scikit-learn 1.6 (model, validasi silang, metrik), NumPy, pandas, Shapely (geometri unit), numcodecs dan PyArrow (membaca data), Matplotlib (grafik), ipywidgets (masukan skenario), joblib (menyimpan model), nbformat |
 | Percobaan tambahan | Python 3.12 | omfiles dan s3fs (arsip Open-Meteo), PyArrow |
-| Situs | JavaScript, tanpa framework dan tanpa server | Leaflet 1.9.4 (peta), Motion 14 (animasi), Open-Meteo API (cuaca) |
+| Situs | JavaScript, tanpa framework dan tanpa server | Leaflet 1.9.4 (peta), Open-Meteo API (cuaca) |
 | Presentasi | JavaScript (Node.js) | PptxGenJS |
 
 Model di situs adalah ekspor pohon keputusan yang sama dari scikit-learn ke JSON (`caravan/scripts/export_whatif_model.py`). Skornya sama dengan scikit-learn sampai selisih 3×10⁻⁷, dan hal ini diperiksa oleh `caravan/tests/whatif.test.mjs`.
@@ -196,7 +196,7 @@ Model di situs adalah ekspor pohon keputusan yang sama dari scikit-learn ke JSON
 
 - **Jadwal.** Seluruh berkas disiapkan untuk dikumpulkan sebelum batas waktu 28 November 2026.
 - **Orisinalitas.** Karya ini dikembangkan oleh tim di atas untuk kompetisi ini dan belum pernah diikutsertakan pada kompetisi lain.
-- **Atribusi.** Setiap dataset dicantumkan sumber dan lisensinya di [Bagian 3](#3-dataset-dan-sumber-data), dan setiap library di [Bagian 7](#7-bahasa-framework-dan-library). Tanggal banjir terkenal berasal dari laporan resmi dan kemanusiaan yang tautannya ada di `caravan/data/product_b/known_floods.json` dan `research_notes/judge_review_sources.md`. Pustaka audit data `data-analytics-skills/` adalah karya pihak lain ([nimrodfisher/data-analytics-skills](https://github.com/nimrodfisher/data-analytics-skills)) yang dipakai sebagai git submodule untuk memeriksa mutu data.
+- **Atribusi.** Setiap dataset dicantumkan sumber dan lisensinya di [Bagian 3](#3-dataset-dan-sumber-data), dan setiap library di [Bagian 7](#7-bahasa-framework-dan-library). Tanggal banjir terkenal berasal dari laporan resmi dan kemanusiaan yang tautannya ada di `caravan/data/product_b/known_floods.json` dan `research_notes/judge_review_sources.md`. Pustaka audit data `data-analytics-skills/` adalah karya pihak lain ([nimrodfisher/data-analytics-skills](https://github.com/nimrodfisher/data-analytics-skills)) yang dipakai untuk memeriksa mutu data. Pustaka itu tidak disertakan di repositori ini; untuk menjalankan `caravan/scripts/run_skills.sh`, klon pustaka tersebut ke folder `data-analytics-skills/`.
 - **Tanpa manipulasi data.** Indonesia tidak dipakai untuk melatih. Setiap percobaan tambahan punya aturan penerimaan yang ditetapkan sebelum dijalankan, dan hasil yang tidak lolos tetap dilaporkan. Hasil yang kurang menguntungkan (model tidak lebih baik daripada tiga sinyal yang dijumlahkan, dan belum jelas lebih baik daripada musim pada uji satelit) ditulis terang di notebook, di situs dan di README ini.
 
 ## 10. Batasan
@@ -217,5 +217,3 @@ Model di situs adalah ekspor pohon keputusan yang sama dari scikit-learn ke JSON
 - `caravan/FAQ.md`: tanya jawab singkat berbahasa Indonesia
 - `slides/`: presentasi berbahasa Indonesia dan skrip pembangunnya
 - `reports/`, `research_notes/`: riset latar belakang dan sumbernya
-- `HANDOFF.md`: status proyek dan pekerjaan yang masih terbuka
-- `data-analytics-skills/`: pustaka audit data (git submodule); klon dengan `git clone --recurse-submodules`
