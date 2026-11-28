@@ -38,20 +38,20 @@ Karena itu kami membangun model yang tidak membutuhkan pos duga air. Model dilat
 
 ## 1. Solusi Machine Learning
 
-**Masalah.** Untuk satu unit hidrologi dan satu hari, seberapa mirip kondisi cuacanya dengan kondisi ketika banjir sungai terjadi? Ini dirumuskan sebagai **klasifikasi biner**: hari banjir atau bukan hari banjir.
+Proyek ini menjawab satu pertanyaan. Untuk satu unit hidrologi pada satu hari, seberapa mirip kondisi cuacanya dengan kondisi ketika banjir sungai terjadi? Pertanyaan itu kami rumuskan sebagai **klasifikasi biner**, yaitu membedakan hari banjir dari hari yang bukan hari banjir.
 
 **Model.** `HistGradientBoostingClassifier` dari scikit-learn (300 iterasi, laju belajar 0,05, paling banyak 31 daun) dengan **batasan monoton**: hujan yang lebih banyak atau tanah yang lebih basah tidak pernah menurunkan skor.
 
-**Fitur (12).**
+Model membaca 12 fitur, yang terbagi dalam tiga kelompok berikut.
 - Hujan 7 hari dan 30 hari terakhir, serta kelembapan tanah lapisan atas (0–7 cm), dari ERA5-Land.
-- Ketiganya juga dalam bentuk relatif terhadap catatan unit itu sendiri: hujan dibagi persentil ke-99 unit, kelembapan tanah diskalakan antara persentil ke-1 dan ke-99 unit.
-- Luas unit (log) dan lima atribut HydroATLAS: curah hujan tahunan, indeks kekeringan, kemiringan, ketinggian dan suhu.
+- Ketiga besaran itu juga dihitung relatif terhadap catatan unit itu sendiri. Hujan dibagi dengan persentil ke-99 unit, dan kelembapan tanah diskalakan antara persentil ke-1 dan ke-99 unit.
+- Luas unit dalam bentuk log, ditambah lima atribut HydroATLAS, yaitu curah hujan tahunan, indeks kekeringan, kemiringan, ketinggian dan suhu.
 
-**Data latih.** 43.545 hari banjir dari DELUGE di luar Indonesia. Unit yang bersinggungan dengan wilayah Indonesia tidak dipakai untuk melatih. Contoh negatif adalah 10 hari per banjir dari **unit yang sama**, paling sedikit 10 hari dari banjir mana pun, supaya model tidak belajar di mana satelit kebetulan memotret.
+Model dilatih dengan 43.545 hari banjir dari DELUGE yang semuanya terjadi di luar Indonesia. Unit yang bersinggungan dengan wilayah Indonesia sengaja tidak dipakai untuk melatih. Untuk setiap banjir, kami mengambil 10 hari dari **unit yang sama** sebagai contoh negatif, dan setiap hari itu berjarak paling sedikit 10 hari dari banjir mana pun. Dengan cara ini model tidak bisa belajar di mana satelit kebetulan memotret.
 
-**Dari skor ke hasil.** Skor model dibandingkan dengan semua hari dalam catatan unit yang sama (1999–2026 di notebook; 1999–2021 di situs, dari arsip Open-Meteo yang juga menjadi sumber cuaca langsungnya). Hasilnya adalah persentase hari yang skornya lebih rendah, dan persentase itu dibagi menjadi empat tingkat: Biasa, Agak tinggi, Tinggi dan Sangat tinggi ([Bagian 5](#5-arti-persentase-skala-kerawanan)).
+Skor model kemudian dibandingkan dengan semua hari dalam catatan unit yang sama. Di notebook catatan itu mencakup tahun 1999 sampai 2026. Di situs catatannya mencakup 1999 sampai 2021 dan diambil dari arsip Open-Meteo, sumber yang sama dengan cuaca langsungnya. Hasil akhirnya adalah persentase hari yang skornya lebih rendah. Persentase itu dibagi menjadi empat tingkat, yaitu Biasa, Agak tinggi, Tinggi dan Sangat tinggi ([Bagian 5](#5-arti-persentase-skala-kerawanan)).
 
-**Produk.**
+Produk yang kami hasilkan tercantum pada tabel berikut.
 
 | Produk | Isi | Berkas |
 |---|---|---|
@@ -128,11 +128,11 @@ Rincian, selang kepercayaan dan semua percobaan ada di notebook, di `caravan/PLA
 
 ## 5. Arti persentase: skala kerawanan
 
-**Apa yang diukur.** Persentase membandingkan satu hari dengan semua hari dalam catatan acuan unit hidrologi yang sama (1999–2026 di notebook, 1999–2021 di situs). Hasil 85% berarti hanya 15% hari dalam catatan unit itu yang terlihat lebih rawan banjir. Ini **peringkat, bukan peluang banjir**, dan bukan peringatan resmi.
+Persentase membandingkan satu hari dengan semua hari dalam catatan acuan unit hidrologi yang sama, yaitu tahun 1999 sampai 2026 di notebook dan 1999 sampai 2021 di situs. Hasil 85% berarti hanya 15% hari dalam catatan unit itu yang terlihat lebih rawan banjir. Angka ini adalah **peringkat, bukan peluang banjir**, dan juga bukan peringatan resmi.
 
-**Cakupan.** Berlaku untuk 230 dari 231 unit hidrologi level 6 di Indonesia, untuk tanggal sejak 1950 sampai sembilan hari ke depan. Yang dinilai adalah kondisi hujan dan tanah rata-rata seluruh unit, bukan satu jalan atau satu kampung: 123 unit yang diuji berukuran 44 sampai 85.670 km² (median 6.254 km²). Model tidak mengetahui drainase, bendungan, pasang laut atau ukuran sungai.
+Skala ini berlaku untuk 230 dari 231 unit hidrologi level 6 di Indonesia, untuk tanggal sejak 1950 sampai sembilan hari ke depan. Yang dinilai adalah kondisi hujan dan tanah rata-rata seluruh unit, bukan satu jalan atau satu kampung. Unit-unit yang diuji, sebanyak 123, berukuran 44 sampai 85.670 km² dengan median 6.254 km². Model tidak mengetahui drainase, bendungan, pasang laut atau ukuran sungai.
 
-**Artinya.** Untuk memberi arti pada setiap rentang, kami menghitung seberapa sering banjir benar-benar tercatat pada rentang itu dalam tiga uji di Indonesia (`caravan/scripts/level_bands.py`, hasilnya di `caravan/data/product_b/level_bands.json`). Angka "kali" membandingkan dengan hari rata-rata di unit yang sama: 1× berarti sama seringnya, 2× berarti dua kali lebih sering.
+Untuk memberi arti pada setiap rentang, kami menghitung seberapa sering banjir benar-benar tercatat pada rentang itu dalam tiga uji di Indonesia. Perhitungannya ada di `caravan/scripts/level_bands.py`, dan hasilnya disimpan di `caravan/data/product_b/level_bands.json`. Angka "kali" membandingkan dengan hari rata-rata di unit yang sama. Jadi 1× berarti sama seringnya, dan 2× berarti dua kali lebih sering.
 
 | Persentase | Tingkat | Arti | Banjir tercatat, dibanding hari rata-rata (satelit · berita 2002–2016 · berita 2017–2026) | Bagian hari banjir satelit yang jatuh di sini |
 |---|---|---|---|---|
@@ -142,10 +142,9 @@ Rincian, selang kepercayaan dan semua percobaan ada di notebook, di `caravan/PLA
 | **95–99%** | Tinggi | Termasuk 5% hari paling rawan dalam catatan unit | 3,31× · 4,03× · 2,50× | 13% |
 | **99% ke atas** | Sangat tinggi | Termasuk 1% hari paling rawan; banjir besar karena hujan luas berhari-hari ada di sini | 6,01× · 6,33× · 3,15× | 6% |
 
-Cara membacanya:
-- **Di bawah 70% dapat dianggap kondisi tenang.** Pada ketiga uji, banjir tercatat hanya 0,4 sampai 0,65 kali sesering hari rata-rata. Namun tenang tidak sama dengan aman: 26% hari banjir satelit (serta 32% dan 46% hari banjir berita) tetap terjadi di bawah 70%.
-- **Mulai 70%, banjir lebih sering daripada rata-rata**, dan makin tinggi persentasenya makin sering. Pada 99% ke atas, banjir tercatat 3 sampai 6 kali lebih sering.
-- Angka untuk berita 2017–2026 lebih kecil karena catatannya padat: banjir tercatat pada 12% dari semua unit-hari, sehingga ruang di atas rata-rata lebih sempit.
+- Persentase di bawah 70% dapat dianggap kondisi tenang, karena pada ketiga uji banjir tercatat hanya 0,4 sampai 0,65 kali sesering hari rata-rata. Namun tenang tidak sama dengan aman. Sebanyak 26% hari banjir satelit, serta 32% dan 46% hari banjir berita, tetap terjadi di bawah 70%.
+- Mulai 70%, banjir lebih sering daripada rata-rata, dan makin tinggi persentasenya makin sering. Pada 99% ke atas, banjir tercatat 3 sampai 6 kali lebih sering.
+- Angka untuk berita 2017 sampai 2026 lebih kecil karena catatannya padat. Banjir tercatat pada 12% dari semua unit-hari, sehingga ruang di atas rata-rata lebih sempit.
 - Batas 80%, 95% dan 99% adalah batas tingkat yang diuji di notebook. Batas 70% hanya membagi tingkat Biasa menjadi dua dan tidak mengubah hasil uji mana pun.
 - Dalam keadaan darurat, ikuti BMKG dan BNPB.
 
@@ -194,10 +193,11 @@ Model di situs adalah ekspor pohon keputusan yang sama dari scikit-learn ke JSON
 
 ## 9. Jadwal, orisinalitas dan atribusi
 
-- **Jadwal.** Seluruh berkas disiapkan untuk dikumpulkan sebelum batas waktu 28 November 2026.
-- **Orisinalitas.** Karya ini dikembangkan oleh tim di atas untuk kompetisi ini dan belum pernah diikutsertakan pada kompetisi lain.
-- **Atribusi.** Setiap dataset dicantumkan sumber dan lisensinya di [Bagian 3](#3-dataset-dan-sumber-data), dan setiap library di [Bagian 7](#7-bahasa-framework-dan-library). Tanggal banjir terkenal berasal dari laporan resmi dan kemanusiaan yang tautannya ada di `caravan/data/product_b/known_floods.json` dan `research_notes/judge_review_sources.md`. Pustaka audit data `data-analytics-skills/` adalah karya pihak lain ([nimrodfisher/data-analytics-skills](https://github.com/nimrodfisher/data-analytics-skills)) yang dipakai untuk memeriksa mutu data. Pustaka itu tidak disertakan di repositori ini; untuk menjalankan `caravan/scripts/run_skills.sh`, klon pustaka tersebut ke folder `data-analytics-skills/`.
-- **Tanpa manipulasi data.** Indonesia tidak dipakai untuk melatih. Setiap percobaan tambahan punya aturan penerimaan yang ditetapkan sebelum dijalankan, dan hasil yang tidak lolos tetap dilaporkan. Hasil yang kurang menguntungkan (model tidak lebih baik daripada tiga sinyal yang dijumlahkan, dan belum jelas lebih baik daripada musim pada uji satelit) ditulis terang di notebook, di situs dan di README ini.
+Seluruh berkas disiapkan untuk dikumpulkan sebelum batas waktu 28 November 2026. Karya ini dikembangkan oleh tim di atas khusus untuk kompetisi ini dan belum pernah diikutsertakan pada kompetisi lain.
+
+Sumber dan lisensi setiap dataset tercantum di [Bagian 3](#3-dataset-dan-sumber-data), dan setiap library di [Bagian 7](#7-bahasa-framework-dan-library). Tanggal banjir terkenal berasal dari laporan resmi dan kemanusiaan, dan tautannya ada di `caravan/data/product_b/known_floods.json` serta `research_notes/judge_review_sources.md`. Pustaka audit data `data-analytics-skills/` adalah karya pihak lain ([nimrodfisher/data-analytics-skills](https://github.com/nimrodfisher/data-analytics-skills)) yang kami pakai untuk memeriksa mutu data. Pustaka itu tidak disertakan di repositori ini. Untuk menjalankan `caravan/scripts/run_skills.sh`, klon pustaka tersebut ke folder `data-analytics-skills/`.
+
+Kami tidak memanipulasi data, dan Indonesia tidak dipakai untuk melatih model. Setiap percobaan tambahan punya aturan penerimaan yang ditetapkan sebelum dijalankan, dan hasil yang tidak lolos tetap dilaporkan. Hasil yang kurang menguntungkan juga ditulis terang di notebook, di situs dan di README ini. Contohnya, model tidak lebih baik daripada tiga sinyal yang dijumlahkan, dan belum jelas lebih baik daripada musim pada uji satelit.
 
 ## 10. Batasan
 
