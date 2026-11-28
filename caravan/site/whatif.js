@@ -24,31 +24,65 @@ export function requestUrl(points, p) {
     : `https://api.open-meteo.com/v1/forecast?${q}&models=ecmwf_ifs`;
 }
 
-// Average the sample points, then build rain over the last 7 and 30 days and the day's topsoil moisture.
-// Any missing value is an error: a gap must never be read as zero rain.
-export function inputsFrom(json, p) {
+// The timeline: up to `days` scored days ending at the date, all from the date's own source. The IFS forecast endpoint
+// refuses a start more than about 92 days back and has values for only some weeks of that, so its start is held at
+// 90 days back; the days it has no values for come back empty and only shorten the timeline (seriesFrom, scoredDays).
+export const IFS_BACK = 90;
+export function planSeries(date, today, days) {
+  const p = plan(date, today);
+  if (!p) return null;
+  let start = addDays(date, -(days + WINDOW - 2));
+  if (p.source === "ifs" && daysBetween(start, today) > IFS_BACK) start = addDays(today, -IFS_BACK);
+  return { ...p, start };
+}
+
+// Daily rain and topsoil moisture averaged over the sample points, for every day of the request. A day with any
+// missing value stays null: a gap must never be read as zero rain.
+export function seriesFrom(json, p) {
   const locs = Array.isArray(json) ? json : [json];
-  const days = locs[0]?.daily?.time || [];
-  if (days.length !== WINDOW || days[0] !== p.start || days[WINDOW - 1] !== p.end)
-    throw new Error(`data cuaca seharusnya ${WINDOW} hari, ${p.start} sampai ${p.end}, tetapi yang diterima ${days.length} hari`);
-  const rain = new Array(WINDOW).fill(0), soil = new Array(WINDOW).fill(0), n = locs.length;
+  const days = locs[0]?.daily?.time || [], n = daysBetween(p.start, p.end) + 1;
+  if (days.length !== n || days[0] !== p.start || days[n - 1] !== p.end)
+    throw new Error(`data cuaca seharusnya ${n} hari, ${p.start} sampai ${p.end}, tetapi yang diterima ${days.length} hari`);
+  const rain = new Array(n).fill(0), soil = new Array(n).fill(0), noRain = new Array(n).fill(false), noSoil = new Array(n).fill(false);
   for (const L of locs) {
     const r = L.daily.precipitation_sum, h = L.hourly.soil_moisture_0_to_7cm;
-    if (r.length !== WINDOW || h.length !== WINDOW * 24) throw new Error("data cuaca tidak lengkap");
-    for (let d = 0; d < WINDOW; d++) {
-      if (r[d] == null) throw new Error(`tidak ada nilai hujan untuk ${days[d]}`);
+    if (r.length !== n || h.length !== n * 24) throw new Error("data cuaca tidak lengkap");
+    for (let d = 0; d < n; d++) {
+      if (r[d] == null) noRain[d] = true; else rain[d] += r[d] / locs.length;
       let s = 0;
-      for (let k = 0; k < 24; k++) {
-        const v = h[d * 24 + k];
-        if (v == null) throw new Error(`tidak ada nilai kelembapan tanah untuk ${days[d]}`);
-        s += v;
-      }
-      rain[d] += r[d] / n;
-      soil[d] += s / 24 / n;
+      for (let k = 0; k < 24; k++) { const v = h[d * 24 + k]; if (v == null) noSoil[d] = true; else s += v; }
+      soil[d] += s / 24 / locs.length;
     }
   }
-  const sum = (a, b) => rain.slice(a, b).reduce((x, y) => x + y, 0);
-  return { rain7: sum(WINDOW - 7, WINDOW), rain30: sum(0, WINDOW), soil: soil[WINDOW - 1], rain, soilSeries: soil, days };
+  return { days, rain: rain.map((v, d) => (noRain[d] ? null : v)), soil: soil.map((v, d) => (noSoil[d] ? null : v)) };
+}
+
+// The model's three inputs on day i of a series, from that day's own 30 days. Any gap in them is an error.
+export function inputsAt(s, i) {
+  if (i < WINDOW - 1) throw new Error(`hari ke-${i} tidak punya 30 hari data sebelumnya`);
+  for (let d = i - WINDOW + 1; d <= i; d++) {
+    if (s.rain[d] == null) throw new Error(`tidak ada nilai hujan untuk ${s.days[d]}`);
+    if (s.soil[d] == null) throw new Error(`tidak ada nilai kelembapan tanah untuk ${s.days[d]}`);
+  }
+  const rain = s.rain.slice(i - WINDOW + 1, i + 1), sum = (a, b) => rain.slice(a, b).reduce((x, y) => x + y, 0);
+  return { rain7: sum(WINDOW - 7, WINDOW), rain30: sum(0, WINDOW), soil: s.soil[i], rain, soilSeries: s.soil.slice(i - WINDOW + 1, i + 1), days: s.days.slice(i - WINDOW + 1, i + 1) };
+}
+
+// Indices of the days that can be scored: all of their 30 days have values. Leading gaps just shorten the list.
+export function scoredDays(s) {
+  const ok = s.days.map((_, d) => s.rain[d] != null && s.soil[d] != null), out = [];
+  for (let i = WINDOW - 1, run = ok.slice(0, WINDOW).filter(Boolean).length; i < s.days.length; i++) {
+    if (i >= WINDOW) run += (ok[i] ? 1 : 0) - (ok[i - WINDOW] ? 1 : 0);
+    if (run === WINDOW) out.push(i);
+  }
+  return out;
+}
+
+// The single-date path: exactly one 30-day window, every value present.
+export function inputsFrom(json, p) {
+  const s = seriesFrom(json, p);
+  if (s.days.length !== WINDOW) throw new Error(`data cuaca seharusnya ${WINDOW} hari, ${p.start} sampai ${p.end}, tetapi yang diterima ${s.days.length} hari`);
+  return inputsAt(s, WINDOW - 1);
 }
 
 export function makeModel(M) {

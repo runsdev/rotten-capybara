@@ -1,5 +1,5 @@
-import { plan, requestUrl, inputsFrom, makeModel, features, percentile, levelOf, wetnessPct, findBasins, addDays,
-         cellKey, cellPoints, localUrl, rain7From, rainShare, zoneLift } from "./whatif.js";
+import { plan, planSeries, requestUrl, seriesFrom, scoredDays, inputsAt, inputsFrom, makeModel, features, percentile, levelOf,
+         wetnessPct, findBasins, addDays, cellKey, cellPoints, localUrl, rain7From, rainShare, zoneLift } from "./whatif.js";
 
 const $ = id => document.getElementById(id);
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
@@ -15,17 +15,13 @@ const dateTxt = s => new Date(s + "T00:00:00Z").toLocaleDateString("id", { day: 
 // level and island names are keys in the data; only what is shown is translated
 const LV_NAME = { "Very high": "Sangat tinggi", "High": "Tinggi", "Elevated": "Agak tinggi", "Typical": "Biasa" };
 const ISLAND = { "Sumatra": "Sumatera", "Java": "Jawa", "Bali & Nusa Tenggara": "Bali dan Nusa Tenggara" };
+const TIMELINE = 60;                                        // days on the timeline at most
 
-// Motion only animates. If its CDN cannot be reached the page works the same, without movement.
 const load = f => fetch(f).then(r => { if (!r.ok) throw new Error(`${f}: ${r.status}`); return r.json(); });
-const [M, site, modelJson, geo, cells] = await Promise.all([
-  import("https://cdn.jsdelivr.net/npm/motion@14.10.1/+esm").catch(() => null),
-  ...["data/basins.json", "data/model.json", "data/basins.geojson", "data/cells.json"].map(load)])
+const [site, modelJson, geo, cells] = await Promise.all(["data/basins.json", "data/model.json", "data/basins.geojson", "data/cells.json"].map(load))
   .then(d => { if (!window.L) throw new Error("Leaflet did not load"); return d; })
   .catch(e => { $("panel").replaceChildren(el("p", "Peta dan data unit tidak dapat dimuat. Periksa koneksi internet, lalu muat ulang halaman ini.", "error")); throw e; });
-const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches, still = !M || reduced;
-const anim = (target, values, opts) => { if (!still) M.animate(target, values, opts); };
-const SPRING = { type: "spring", bounce: 0.25, visualDuration: 0.5 };
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 const model = makeModel(modelJson), B = new Map(site.basins.map(b => [b.id, b]));
 const island = b => ISLAND[b.island] || b.island;
@@ -36,9 +32,8 @@ const areaOf = b => 10 ** b.stat[0];                       // stat[0] is log10 o
 const R = Object.fromEntries(site.results.map(r => [r.method, r]));
 const [P1, P2] = [...new Set(site.news.map(r => r.period))];
 const N = (period, method) => site.news.find(r => r.period === period && r.method === method);
-const span = p => p.replace(/[-–]/, " sampai ");          // "2002-2016" or "1999–2021" -> "2002 sampai 2016", for sentences
-const short = p => p.replace("-", "–");                     // for the compact bar labels only
-const TESTS = [["Satelit 2002–2016", site.bands.satellite], [`Berita ${short(P1)}`, site.bands[`news ${P1}`]], [`Berita ${short(P2)}`, site.bands[`news ${P2}`]]];
+const span = p => p.replace(/[-–]/, " sampai ");          // "2002-2016" or "1999–2021" -> "2002 sampai 2016"
+const TESTS = [["Satelit 2002-2016", site.bands.satellite], [`Berita ${P1}`, site.bands[`news ${P1}`]], [`Berita ${P2}`, site.bands[`news ${P2}`]]];
 // 70% splits Biasa in two: below it, floods were rarer than on an average day in every test
 const ZONES = [[0, 0.7, "--calm", "zona tenang"], [0.7, 0.8, "--typical", "sedikit di atas rata-rata"], [0.8, 0.95, "--elevated", ""],
                [0.95, 0.99, "--high", ""], [0.99, 1, "--vhigh", ""]].map(([lo, hi, color, tag]) => {
@@ -47,12 +42,19 @@ const ZONES = [[0, 0.7, "--calm", "zona tenang"], [0.7, 0.8, "--typical", "sedik
            min: Math.min(...lifts), max: Math.max(...lifts) };
 });
 const zoneOf = pct => ZONES.findLast(z => pct >= z.lo);
+// a zone's fill, the text color that reads on it, and the hollow box for the calmest zone (level never by color alone)
+const ZONE_INK = { "--high": "#ffffff", "--vhigh": "#ffffff" };
+const paintZone = (e, z) => {
+  e.style.setProperty("--zone", `var(${z.color})`);
+  e.style.setProperty("--zone-ink", ZONE_INK[z.color] || "var(--ink)");
+  e.classList.toggle("hollow", z.color === "--calm");
+};
 const rangeTxt = z => z.lo === 0 ? `< ${pctTxt(z.hi)}` : z.hi >= 1 ? `≥ ${pctTxt(z.lo)}` : `${pctTxt(z.lo)}–${pctTxt(z.hi)}`;
+const zoneWords = z => z.lo === 0 ? `di bawah ${pctTxt(z.hi)}` : z.hi >= 1 ? `${pctTxt(z.lo)} ke atas` : `${pctTxt(z.lo)} sampai ${pctTxt(z.hi)}`;
 const meaning = z => {
-  const where = z.lo === 0 ? `di bawah ${pctTxt(z.hi)}` : z.hi >= 1 ? `${pctTxt(z.lo)} ke atas` : `antara ${pctTxt(z.lo)} dan ${pctTxt(z.hi)}`;
   const times = `${f1(z.min)} sampai ${f1(z.max)} kali`;
-  return z.max < 1 ? `Pada hari dengan skor ${where}, banjir tercatat hanya ${times} sesering hari rata-rata di unit yang sama: lebih jarang daripada biasanya.`
-    : `Pada hari dengan skor ${where}, banjir tercatat ${times} lebih sering daripada hari rata-rata di unit yang sama.`;
+  return z.max < 1 ? `Pada hari dengan skor ${zoneWords(z)}, banjir tercatat hanya ${times} sesering hari rata-rata di unit yang sama: lebih jarang daripada biasanya.`
+    : `Pada hari dengan skor ${zoneWords(z)}, banjir tercatat ${times} lebih sering daripada hari rata-rata di unit yang sama.`;
 };
 const ABOUT = {
   "--calm": `Hari seperti ini umum. Banjir tetap mungkin terjadi: ${pctTxt(ZONES[0].share)} hari banjir yang terpetakan satelit jatuh di sini, kebanyakan karena hujan lokal di unit yang luas.`,
@@ -65,8 +67,8 @@ const ABOUT = {
 $("skala-lead").textContent = "Persentase membandingkan satu hari dengan semua hari dalam catatan acuan unit itu sendiri. 85% berarti hanya 15% hari dalam catatan unit itu yang terlihat lebih rawan banjir. Angka ini adalah peringkat, dan tidak menyatakan peluang terjadinya banjir. Untuk memberi arti, kami menghitung seberapa sering banjir benar-benar tercatat pada tiap rentang dalam tiga uji di Indonesia.";
 const maxLift = Math.max(...ZONES.map(z => z.max));
 ZONES.forEach(z => {
-  const row = el("div", null, "card zone"); row.style.setProperty("--zone", `var(${z.color})`);
-  const range = el("div", rangeTxt(z), "range"); if (z.color === "--vhigh") range.style.color = "#fff";
+  const row = el("div", null, "zone"), range = el("div", rangeTxt(z), "range");
+  paintZone(range, z);
   const text = el("div"), h = el("h3", LV_NAME[z.level]);
   if (z.tag) h.append(el("small", z.tag));
   text.append(h, el("p", `${ABOUT[z.color]} ${meaning(z)}`));
@@ -79,23 +81,16 @@ ZONES.forEach(z => {
   });
   row.append(range, text, lifts); $("scale").append(row);
 });
-$("legend").append(el("span", "Batang: berapa kali banjir tercatat dibandingkan hari rata-rata unit yang sama. Garis putus-putus = 1× (rata-rata)."));
+$("legend").textContent = "Batang: berapa kali banjir tercatat dibandingkan hari rata-rata unit yang sama. Garis titik-titik = 1× (rata-rata).";
 $("skala-note").textContent = `Dihitung dari ${nf.format(site.bands.satellite.flood_days)} hari banjir yang terpetakan satelit dan ${nf.format(site.bands[`news ${P1}`].flood_days + site.bands[`news ${P2}`].flood_days)} hari banjir yang diberitakan (scripts/level_bands.py). Angka untuk berita ${span(P2)} lebih kecil karena catatannya padat: banjir tercatat pada ${pctTxt(site.bands[`news ${P2}`].base_rate)} dari semua hari, jadi ruang di atas rata-rata lebih sempit. Batas tingkat (80%, 95%, 99%) sama dengan yang diuji di notebook; batas 70% hanya membagi tingkat Biasa menjadi dua.`;
-if (!still) {
-  const rows = document.querySelectorAll("#scale .zone"), fills = document.querySelectorAll("#scale .barbox i");
-  rows.forEach(r => (r.style.opacity = 0)); fills.forEach(f => (f.style.transform = "scaleX(0)"));   // hidden until scrolled to
-  M.inView("#scale", () => {
-    M.animate(rows, { opacity: [0, 1], y: [16, 0] }, { duration: 0.35, delay: M.stagger(0.06) });
-    M.animate(fills, { scaleX: [0, 1] }, { ...SPRING, delay: M.stagger(0.03, { startDelay: 0.15 }) });
-  }, { amount: 0.2 });
-}
+
+// the timeline legend: the same five zones
+ZONES.forEach(z => { const li = el("li"), sw = el("span", null, "swatch"); sw.setAttribute("aria-hidden", "true"); paintZone(sw, z); li.append(sw, `${LV_NAME[z.level]}, ${zoneWords(z)}`); $("tl-legend").append(li); });
 
 // ---------- hero numbers ----------
-const STATS = [[site.n_train_floods, "hari banjir terpetakan satelit untuk belajar"], [site.basins.length, "unit hidrologi di Indonesia"],
-               [N(P1, "model").flood_days + N(P2, "model").flood_days, "hari banjir dari berita untuk menguji"]];
-STATS.forEach(([n, label]) => {
-  const s = el("div", null, "stat"), b = el("b", nf.format(n)); s.append(b, document.createTextNode(` ${label}`)); $("stats").append(s);
-  if (!still) M.animate(0, n, { duration: 1.2, ease: "easeOut", onUpdate: v => (b.textContent = nf.format(v)) });
+[[site.n_train_floods, "hari banjir terpetakan satelit untuk belajar"], [site.basins.length, "unit hidrologi di Indonesia"],
+ [N(P1, "model").flood_days + N(P2, "model").flood_days, "hari banjir dari berita untuk menguji"]].forEach(([n, label]) => {
+  const s = el("div", null, "stat"); s.append(el("b", nf.format(n)), label); $("stats").append(s);
 });
 
 // ---------- notes ----------
@@ -115,7 +110,7 @@ const tested = site.basins.filter(b => b.tested).length;
 // ---------- map ----------
 const map = L.map("map", { zoomSnap: 0.5, minZoom: 3.5, zoomAnimation: !reduced, fadeAnimation: !reduced, markerZoomAnimation: !reduced, inertia: !reduced }).fitBounds([[-11, 95], [6, 141]]);
 L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 12, attribution: "© kontributor OpenStreetMap" }).addTo(map);
-const styleOf = f => ({ color: f.properties.ok ? css("--basin") : css("--off"), weight: 1, fillOpacity: f.properties.ok ? 0.16 : 0.1, fillColor: f.properties.ok ? css("--basin") : css("--off") });
+const styleOf = f => ({ color: f.properties.ok ? css("--basin") : css("--off"), weight: 1.5, fillOpacity: f.properties.ok ? 0.14 : 0.08, fillColor: f.properties.ok ? css("--basin") : css("--off") });
 const layers = new Map();
 const geoLayer = L.geoJSON(geo, { style: styleOf, onEachFeature: (f, layer) => layers.set(f.properties.id, layer) }).addTo(map);
 let marker = null, selected = null, point = null;
@@ -127,7 +122,7 @@ const dateInput = $("date");
 dateInput.min = "1950-02-01"; dateInput.max = addDays(today(), 9); dateInput.value = today();
 const hint = () => {
   const p = plan(dateInput.value, today());
-  $("source-hint").textContent = !p ? "Pilih tanggal paling jauh sembilan hari ke depan." : p.source === "era5" ? "Cuaca: reanalisis ERA5" : "Cuaca: prakiraan dan analisis ECMWF IFS";
+  $("source-hint").textContent = !p ? "Pilih tanggal paling jauh sembilan hari ke depan." : p.source === "era5" ? "Cuaca untuk tanggal ini: reanalisis ERA5." : "Cuaca untuk tanggal ini: prakiraan dan analisis ECMWF IFS.";
 };
 dateInput.addEventListener("change", () => { setChip(null); hint(); if (selected) run(); });
 $("today").addEventListener("click", () => { setChip(null); dateInput.value = today(); hint(); if (selected) run(); });
@@ -144,7 +139,7 @@ $("q").addEventListener("input", e => {
     searchNote("Mencari…");
     try {
       const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=8&language=id&countryCode=ID`)
-        .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
+        .then(r => { track(r, false); if (!r.ok) throw new Error(r.status); return r.json(); });
       list.replaceChildren();
       (r.results || []).forEach(x => {
         const b = el("button", [x.name, x.admin2, x.admin1].filter(Boolean).join(", ")); b.type = "button";
@@ -152,7 +147,6 @@ $("q").addEventListener("input", e => {
         const li = el("li"); li.append(b); list.append(li);
       });
       if (!list.children.length) searchNote("Tidak ada tempat di Indonesia dengan nama itu. Coba ejaan lain, atau klik langsung di peta.");
-      anim(list, { opacity: [0, 1], y: [-6, 0] }, { duration: 0.18 });
     } catch { searchNote("Pencarian tempat sedang tidak tersedia. Klik langsung di peta untuk memilih tempat."); }
   }, 300);
 });
@@ -164,79 +158,169 @@ document.addEventListener("click", e => { if (!$("search").contains(e.target)) l
 const chips = [...site.known_floods].sort((a, c) => c.date.localeCompare(a.date)).map(k => {
   const c = el("button", k.nama, "chip"); c.type = "button"; c.setAttribute("aria-pressed", "false");
   c.title = `${k.nama}: ${dateTxt(k.date)}`;
-  c.addEventListener("click", () => {
-    setChip(c); dateInput.value = k.date; hint(); flyTo(k.lat, k.lon); choose(k.lat, k.lon);
-  });
-  if (!still) M.press(c, t => { M.animate(t, { scale: 0.93 }, { duration: 0.1 }); return () => M.animate(t, { scale: 1 }, SPRING); });
+  c.addEventListener("click", () => { setChip(c); dateInput.value = k.date; hint(); flyTo(k.lat, k.lon); choose(k.lat, k.lon); });
   $("chips").append(c);
   return c;
 });
 function setChip(active) { chips.forEach(c => c.setAttribute("aria-pressed", String(c === active))); }
 
+// ---------- Open-Meteo quota ----------
+// Every Open-Meteo response carries X-RateLimit-* headers: what the request cost, and the limit and remainder of the
+// current 60-second window for this connection (others on the same network count too). The free limits per hour and per
+// day (5.000 and 10.000, from Open-Meteo's pricing page) are not reported, so the site keeps this browser's own costs.
+const quota = { limit: null, remaining: null };
+let lookupCost = 0;                                          // what the latest lookup has cost so far
+const USAGE = "om-usage", DAY = 864e5;
+const usage = () => { try { return JSON.parse(localStorage.getItem(USAGE) || "[]").filter(([t]) => Date.now() - t < DAY); } catch { return []; } };
+function track(r, lookup = true) {
+  const h = k => parseFloat(r.headers.get(`x-ratelimit-${k}`)), cost = h("cost"), rem = h("remaining"), lim = h("limit");
+  if (Number.isFinite(cost)) {
+    if (lookup) lookupCost += cost;
+    try { localStorage.setItem(USAGE, JSON.stringify([...usage(), [Date.now(), cost]])); } catch { /* the meter still shows the minute */ }
+  }
+  if (Number.isFinite(rem) && Number.isFinite(lim)) { quota.remaining = Math.max(0, rem); quota.limit = lim; }
+  showQuota();
+}
+function showQuota() {
+  if (quota.limit == null) return;
+  const u = usage(), sum = a => a.reduce((s, [, c]) => s + c, 0), hour = sum(u.filter(([t]) => Date.now() - t < 36e5)), day = sum(u);
+  const share = quota.remaining / quota.limit, low = share < 0.2;
+  $("quota").hidden = false; $("quota").classList.toggle("low", low);
+  $("quota-bar").style.width = `${Math.min(1, share) * 100}%`;
+  $("quota-text").textContent = `Kuota cuaca Open-Meteo untuk koneksi Anda: sisa ${nf.format(quota.remaining)} dari ${nf.format(quota.limit)} panggilan untuk menit ini.`
+    + (low ? " Hampir habis: tunggu sampai menit berikutnya sebelum mencari lagi." : "");
+  $("quota-note").textContent = (lookupCost ? `Hasil terakhir memakai ${nf.format(lookupCost)} panggilan. ` : "")
+    + `Dari peramban ini: ${nf.format(hour)} panggilan dalam satu jam terakhir dan ${nf.format(day)} dalam 24 jam terakhir. `
+    + "Batas gratis Open-Meteo adalah 600 panggilan per menit, 5.000 per jam dan 10.000 per hari. Sisa per menit sudah termasuk pemakaian orang lain di koneksi yang sama; angka per jam dan per hari hanya dari peramban ini.";
+}
+
+// ---------- weather requests ----------
+class Quota extends Error {}
+async function getJSON(url) {
+  let r;
+  try { r = await fetch(url); } catch { throw new Error("Layanan cuaca tidak dapat dihubungi. Periksa koneksi internet, lalu coba lagi."); }
+  track(r);
+  if (r.status === 429) {
+    const wait = parseInt(r.headers.get("retry-after"), 10);
+    throw new Quota(`Batas pemakaian gratis Open-Meteo untuk koneksi Anda sudah tercapai. ${Number.isFinite(wait) && wait > 0 ? `Coba lagi dalam ${nf.format(wait)} detik.` : "Coba lagi sebentar lagi."}`);
+  }
+  if (!r.ok) throw new Error(`Layanan cuaca menjawab ${r.status}. Coba lagi sebentar lagi.`);
+  return r.json();
+}
+
+function result(b, rain7, rain30, soil) {
+  const pct = percentile(b, site.record_quantiles, model(features(b, rain7, rain30, soil)));
+  return { pct, level: levelOf(site.levels, pct), zone: zoneOf(pct) };
+}
+const scored = (b, day, x) => ({ day, x, ...result(b, x.rain7, x.rain30, x.soil) });
+
 // ---------- prediction ----------
 function choose(lat, lon) {
   if (marker) marker.remove();
-  marker = L.marker([lat, lon], { icon: L.divIcon({ className: "ping", html: "<span></span>", iconSize: [16, 16], iconAnchor: [8, 8] }), keyboard: false, interactive: false }).addTo(map);
+  marker = L.marker([lat, lon], { icon: L.divIcon({ className: "", html: '<div class="spot"></div>', iconSize: [18, 18], iconAnchor: [9, 9] }), keyboard: false, interactive: false }).addTo(map);
   const hits = findBasins(geo, lon, lat);
   if (selected) geoLayer.resetStyle(layers.get(selected.id));
-  selected = null;
+  selected = null; view = null; tlStatus("Garis waktu muncul setelah Anda memilih tempat dan tanggal.");
   const P = $("panel"); P.replaceChildren();
   if (!hits.length) return P.append(el("p", "Titik itu berada di luar unit hidrologi Indonesia yang dipetakan. Coba pilih titik di daratan Indonesia.", "sub"));
   // units nest (each includes everything upstream): take the smallest one that holds the point
   const ready = hits.filter(h => h.ok && B.has(h.id)).map(h => B.get(h.id)).sort((a, c) => a.stat[0] - c.stat[0]);
   if (!ready.length) return P.append(el("p", "Unit ini belum tersedia: riwayat cuacanya belum dihitung. Unit berwarna biru sudah bisa dipakai.", "sub"));
   selected = ready[0]; point = { lat, lon };
-  layers.get(selected.id)?.setStyle({ weight: 3 }).bringToFront();
+  layers.get(selected.id)?.setStyle({ weight: 3, color: css("--ink") }).bringToFront();
   run();
 }
 
-let runId = 0;
+// One request for up to 60 scored days ending at the date. The date itself must be scored from its own 30 days; if the
+// long request fails for any reason but the quota, the single 30-day request still gives the result, without a timeline.
+let view = null, range = TIMELINE, runId = 0;
 async function run() {
   const b = selected, date = dateInput.value, p = plan(date, today()), id = ++runId;
+  view = null; lookupCost = 0;
   history.replaceState(null, "", `?lat=${point.lat.toFixed(3)}&lon=${point.lon.toFixed(3)}&date=${date}`);
   const P = $("panel"); P.replaceChildren(el("div", name(b), "place"));
-  if (!p) return P.append(el("p", "Pilih tanggal paling jauh sembilan hari ke depan.", "error"));
-  const loading = el("div", null, "skeleton");
-  loading.append(el("p", `Mengambil data cuaca 30 hari untuk ${b.points.length} titik di unit ini…`, "sub"));
-  ["60%", "100%", "85%", "70%"].forEach(w => { const i = el("i"); i.style.width = w; loading.append(i); });
-  P.append(loading);
-  let x;
+  if (!p) { P.append(el("p", "Pilih tanggal paling jauh sembilan hari ke depan.", "error")); tlStatus("Pilih tanggal paling jauh sembilan hari ke depan.", true); return; }
+  const loading = el("div", null, "loading");
+  loading.append(el("p", `Mengambil data cuaca untuk ${b.points.length} titik di unit ini…`, "sub"));
+  ["60%", "100%", "85%"].forEach(w => { const i = el("i"); i.style.width = w; loading.append(i); });
+  P.append(loading); tlStatus("Memuat garis waktu…");
+  let pts, note = "";
   try {
-    const r = await fetch(requestUrl(b.points, p));
-    if (r.status === 429) throw new Error("Batas pemakaian gratis Open-Meteo untuk koneksi Anda sudah tercapai. Coba lagi sebentar lagi.");
-    if (!r.ok) throw new Error(`Layanan cuaca menjawab ${r.status}. Coba lagi sebentar lagi.`);
-    x = inputsFrom(await r.json(), p);
+    const ps = planSeries(date, today(), TIMELINE), s = seriesFrom(await getJSON(requestUrl(b.points, ps)), ps), idx = scoredDays(s);
+    if (idx.at(-1) !== s.days.length - 1) throw new Error("the date has a gap in its own 30 days");
+    pts = idx.filter(i => s.days[i] >= dateInput.min).slice(-TIMELINE).map(i => scored(b, s.days[i], inputsAt(s, i)));
   } catch (e) {
-    if (id === runId) { loading.remove(); P.append(el("p", e.message || "Layanan cuaca tidak dapat dihubungi.", "error")); }
-    return;
+    try {
+      if (e instanceof Quota) throw e;
+      pts = [scored(b, date, inputsFrom(await getJSON(requestUrl(b.points, p)), p))];
+      note = "Garis waktu tidak tersedia untuk tanggal ini, karena data cuaca hari-hari sebelumnya tidak lengkap. Hasil di atas tetap dihitung dari 30 hari cuacanya sendiri.";
+    } catch (e2) {
+      if (id !== runId) return;
+      const msg = e2.message || "Layanan cuaca tidak dapat dihubungi.";
+      loading.remove(); P.append(el("p", msg, "error")); tlStatus(msg, true);
+      return;
+    }
   }
   if (id !== runId) return;
-  loading.remove();
-  localRain(b, p, id, render(b, p, x));
+  view = { b, source: p.source, pts, sel: pts.length - 1, note };
+  showDay(view.sel);
 }
 
-function result(b, rain7, rain30, soil) {
-  const pct = percentile(b, site.record_quantiles, model(features(b, rain7, rain30, soil)));
-  return { pct, level: levelOf(site.levels, pct) };
+// Show day k of the timeline: the result panel, the bars and the local rain all follow it.
+function showDay(k) {
+  const v = view, d = v.pts[k];
+  v.sel = k;
+  dateInput.value = d.day; hint();
+  history.replaceState(null, "", `?lat=${point.lat.toFixed(3)}&lon=${point.lon.toFixed(3)}&date=${d.day}`);
+  const p = { source: v.source, start: addDays(d.day, -29), end: d.day };
+  // a saved result is one unit, one day and one 28 km cell (the local rain belongs to the point)
+  const key = `${v.b.id}|${d.day}|${cellKey(point.lat, point.lon)}`;
+  localRain(v.b, p, render(v.b, p, d, key), key);
+  drawTimeline();
 }
+// A day of another source would give a different number on a fresh load of its link, so it is fetched afresh.
+function stepTo(k) {
+  const d = view.pts[k];
+  if (plan(d.day, today())?.source !== view.source) { dateInput.value = d.day; hint(); run(); return; }
+  lookupCost = 0;                                            // a day inside the timeline costs only its local rain
+  showDay(k);
+}
+const firstShown = () => Math.max(0, view.pts.length - range);
+function shiftDate(days) {
+  const day = addDays(view.pts[view.sel].day, days);
+  if (day < dateInput.min || day > dateInput.max) return;
+  dateInput.value = day; hint(); run();
+}
+$("tl-prev").addEventListener("click", () => { if (!view) return; view.sel > firstShown() ? stepTo(view.sel - 1) : shiftDate(-1); });
+$("tl-next").addEventListener("click", () => { if (!view) return; view.sel < view.pts.length - 1 ? stepTo(view.sel + 1) : shiftDate(1); });
+[["tl-30", 30], ["tl-60", 60]].forEach(([id, n]) => $(id).addEventListener("click", () => {
+  if (!view) return;
+  range = n;
+  if (view.sel < firstShown()) showDay(view.pts.length - 1); else drawTimeline();
+}));
 
 // Rain on the 0.25-degree cell at the chosen point, next to the unit's level. It never blocks or replaces that level.
-async function localRain(b, p, id, { slot, level }) {
-  const key = cellKey(point.lat, point.lon);
-  if (!cells.cells[key]) return;                           // sea, or a cell with no record
+let localId = 0;
+async function localRain(b, p, { slot, level }, key) {
+  const lid = ++localId, k = cellKey(point.lat, point.lon);
+  if (!cells.cells[k]) return;                             // sea, or a cell with no record
   try {
     const r = await fetch(localUrl(cellPoints(point.lat, point.lon), p));
+    track(r);
     if (!r.ok) return;
-    const mm = rain7From(await r.json()), share = rainShare(cells, key, mm);
-    if (id !== runId) return;
+    const mm = rain7From(await r.json()), share = rainShare(cells, k, mm);
+    if (lid !== localId) return;
     slot.textContent = `Hujan 7 hari di sekitar titik ini (sel 28 km): ${nf.format(mm)} mm, lebih tinggi daripada ${share >= 1 ? "hari mana pun" : pctTxt(share) + " hari"} di sel ini (${span(cells.record_years)}).`
       + (share >= 0.95 && (level === "Typical" || level === "Elevated")
         ? ` Hujan di titik ini jauh di atas normalnya walaupun rata-rata unit tidak. Unit ini luas (${nf.format(areaOf(b))} km²), jadi banjir lokal tetap mungkin terjadi.` : "");
-    anim(slot, { opacity: [0, 1], y: [6, 0] }, { duration: 0.3 });
+    const text = `${nf.format(mm)} mm, di atas ${share >= 1 ? "semua" : pctTxt(share)} hari`;
+    saved.filter(s => s.key === key && !s.local).forEach(s => (s.local = text));
+    lastLocal = { key, text };
+    renderCompare();
   } catch { /* the unit's result stands on its own */ }
 }
 
-// display position on the gauge: the top bands are stretched so 99–100% stays visible
+// display position on the gauge and the timeline: the top bands are stretched so 99–100% stays visible
 const STOPS = [[0, 0], [0.7, 0.42], [0.8, 0.56], [0.95, 0.78], [0.99, 0.9], [1, 1]];
 const gaugePos = p => {
   p = Math.min(Math.max(p, 0), 1);
@@ -248,106 +332,184 @@ const gaugePos = p => {
 function gauge() {
   const box = el("div", null, "gauge"), inner = el("div", null, "in"), track = el("div", null, "track"), rail = el("div", null, "rail"), ticks = el("div", null, "ticks");
   box.setAttribute("aria-hidden", "true");
-  const segs = ZONES.map(z => { const s = el("span"); s.style.width = `${100 * (gaugePos(z.hi) - gaugePos(z.lo))}%`; s.style.background = `var(${z.color})`; track.append(s); return s; });
+  ZONES.forEach(z => { const s = el("span"); s.style.width = `${100 * (gaugePos(z.hi) - gaugePos(z.lo))}%`; paintZone(s, z); track.append(s); });
   rail.append(el("span", null, "pin"));
-  STOPS.forEach(([v, pos]) => { const t = el("span", String(Math.round(v * 100))); t.style.left = `${pos * 100}%`; ticks.append(t); });
+  // no "100" tick: it sits too close to "99" on a phone, and the end of the track says it
+  STOPS.slice(0, -1).forEach(([v, pos]) => { const t = el("span", String(Math.round(v * 100))); t.style.left = `${pos * 100}%`; ticks.append(t); });
   inner.append(track, rail); box.append(inner, ticks);
-  return { box, set: (p, z) => { rail.style.transform = `translateX(${gaugePos(p) * 100}%)`; segs.forEach((s, i) => s.classList.toggle("on", ZONES[i] === z)); } };
+  return { box, set: p => (rail.style.transform = `translateX(${gaugePos(p) * 100}%)`) };
 }
 
-function render(b, p, x) {
-  const P = $("panel");
+function render(b, p, d, key) {
+  const x = d.x, P = $("panel");
   const head = el("div"); head.append(el("div", name(b), "place"), el("div", `Unit ${nf.format(areaOf(b))} km² · ${dateTxt(p.end)}`, "sub"));
-  const line = el("div", null, "scoreline"), badge = el("div", null, "badge"), dot = el("span", null, "dot"), lvt = el("span"), mine = el("span", null, "mine");
-  badge.append(dot, lvt, mine);
-  const fig = el("div", null, "figure"), num = el("span", "0%");
+  const badge = el("div", null, "badge"), lvt = el("span"), mine = el("span", null, "mine");
+  badge.append(lvt, mine);
+  const fig = el("div", null, "figure"), num = el("span");
   fig.append(num, el("small", "dari semua hari"));
-  line.append(badge, fig);
-  const g = gauge(), sentence = el("p", null, "sub"), mean = el("p", null, "meaning"), reach = el("p", null, "note"), slot = el("p", null, "local");
+  const g = gauge(), sentence = el("p"), mean = el("p", null, "meaning"), reach = el("p", null, "note"), slot = el("p", null, "local");
+  const yrs = span(b.record_years || "1999-2026");
 
-  // one value drives the number and the pin, so they move together and a new value interrupts the old smoothly
-  let shown = 0, tween = null, lastZone = null;
-  const paint = v => { shown = v; num.textContent = pctTxt(Math.min(Math.max(v, 0), 1)); g.set(v, zoneOf(Math.min(Math.max(v, 0), 1))); };
-  const moveTo = pct => {
-    if (still) return paint(pct);
-    tween?.stop();
-    tween = M.animate(shown, pct, { ...SPRING, onUpdate: paint });
-  };
   const show = (rain7, rain30, soil, scenario) => {
-    const { pct, level } = result(b, rain7, rain30, soil), z = zoneOf(pct);
+    const { pct, level, zone: z } = result(b, rain7, rain30, soil);
     lvt.textContent = LV_NAME[level] + (z.tag ? ` · ${z.tag}` : "");
     mine.textContent = scenario ? "skenario Anda" : "";
-    dot.style.background = `var(${z.color})`;
-    mean.style.setProperty("--zone", `var(${z.color})`);
-    moveTo(pct);
-    if (z !== lastZone) { anim(badge, { scale: [0.88, 1] }, { type: "spring", bounce: 0.5, visualDuration: 0.35 }); lastZone = z; }
-    layers.get(b.id)?.setStyle({ fillColor: css(z.color), color: css(z.color), fillOpacity: 0.45, weight: 3 });
-    const yrs = span(b.record_years || "1999-2026");
+    mine.hidden = !scenario;
+    paintZone(badge, z);
+    num.textContent = pctTxt(pct);
+    g.set(pct);
+    layers.get(b.id)?.setStyle({ fillColor: css(z.color), color: css("--ink"), fillOpacity: 0.55, weight: 3 });
     sentence.textContent = pct >= 1 ? `Kondisi ini lebih rawan banjir daripada hari mana pun dalam catatan unit ini tahun ${yrs}.`
       : `Kondisi ini lebih rawan banjir daripada ${pctTxt(pct)} hari dalam catatan unit ini tahun ${yrs}.`;
-    mean.replaceChildren(el("strong", "Artinya: "), document.createTextNode(meaning(z)));
+    mean.replaceChildren(el("strong", "Artinya: "), meaning(z));
     reach.textContent = level === "Typical"
       ? `Tingkat Biasa tidak berarti aman: ${pctTxt(site.typical_share)} hari banjir yang terpetakan satelit terjadi pada hari bertingkat Biasa.`
       : `Dalam pengujian, ${pctTxt(site.reach[level])} hari banjir yang terpetakan satelit di Indonesia mencapai tingkat ${LV_NAME[level]} atau lebih.`;
     return level;
   };
 
-  const tiles = el("div", null, "tiles");
-  const tile = (k, v) => { const t = el("div", null, "tile"); t.append(el("div", k, "k"), el("div", v, "v")); tiles.append(t); };
-  tile("Hujan 7 hari", `${nf.format(x.rain7)} mm`);
-  tile("Hujan 30 hari", `${nf.format(x.rain30)} mm`);
-  tile("Kebasahan tanah", `${nf.format(wetnessPct(b, x.soil))}% rentang unit`);
-  tile("Luas unit", `${nf.format(areaOf(b))} km²`);
-  tile("Cuaca", `${p.source === "era5" ? "ERA5" : "ECMWF IFS"} · ${b.points.length} titik`);
-  tile("Rentang", `${p.start.slice(5)} → ${p.end.slice(5)}`);
+  const facts = el("dl", null, "facts");
+  const fact = (k, v, extra) => { const dd = el("dd", v); if (extra) dd.append(el("span", ` ${extra}`)); facts.append(el("dt", k), dd); };
+  fact("Hujan 7 hari terakhir", `${nf.format(x.rain7)} mm`, `(median ${nf.format(b.r7_med)})`);
+  fact("Hujan 30 hari terakhir", `${nf.format(x.rain30)} mm`, `(median ${nf.format(b.r30_med)})`);
+  fact("Kebasahan tanah lapisan atas", `${nf.format(wetnessPct(b, x.soil))}% dari rentang unit`);
+  fact("Luas unit", `${nf.format(areaOf(b))} km²`);
+  fact("Cuaca", `${p.source === "era5" ? "Reanalisis ERA5" : "ECMWF IFS"} · ${b.points.length} titik`);
+  fact("Rentang data", `${dateTxt(p.start)} sampai ${dateTxt(p.end)}`);
 
-  const chart = el("div", null, "chart"), chead = el("div", null, "chart-head"), readout = el("span", `Puncak ${nf.format(Math.max(...x.rain))} mm/hari`);
-  chead.append(el("span", "Hujan harian, rata-rata unit"), readout);
-  const bars = el("div", null, "bars"), top = Math.max(10, ...x.rain);
-  bars.setAttribute("role", "img"); bars.setAttribute("aria-label", "Hujan harian selama 30 hari; 7 hari terakhir berwarna lebih mencolok");
-  const barEls = x.rain.map((v, i) => {
-    const s = el("span", null, i >= x.rain.length - 7 ? "last7" : null); s.style.setProperty("--h", `${100 * v / top}%`);
-    s.title = `${dateTxt(x.days[i])}: ${nf.format(v)} mm`; bars.append(s); return s;
+  // save the real result (never a scenario) for the comparison table
+  const save = el("button", null, "btn primary");
+  save.type = "button";
+  const markSaved = () => { const on = saved.some(s => s.key === key); save.textContent = on ? "Sudah disimpan" : "Simpan untuk dibandingkan"; save.disabled = on; };
+  save.addEventListener("click", () => {
+    saved.push({ key, place: name(b), day: p.end, pct: d.pct, level: d.level, zone: d.zone, area: areaOf(b), local: lastLocal?.key === key ? lastLocal.text : null });
+    if (saved.length > 8) saved.shift();
+    renderCompare(); markSaved();
   });
-  bars.addEventListener("pointerover", e => { const i = barEls.indexOf(e.target); if (i >= 0) readout.textContent = `${dateTxt(x.days[i])}: ${nf.format(x.rain[i])} mm`; });
-  bars.addEventListener("pointerleave", () => (readout.textContent = `Puncak ${nf.format(Math.max(...x.rain))} mm/hari`));
-  const axis = el("div", null, "axis"); axis.append(el("span", dateTxt(x.days[0])), el("span", "7 hari terakhir lebih mencolok"), el("span", dateTxt(x.days[x.days.length - 1])));
-  chart.append(chead, bars, axis);
+  markSaved();
+  const actions = el("div", null, "actions"); actions.append(save);
 
-  const play = el("div", null, "play"), phead = el("div", null, "play-head"), reset = el("button", "Kembalikan", "btn small");
+  const play = el("details", null, "play"), body = el("div", null, "play-body"), reset = el("button", "Kembali ke data asli", "btn");
+  play.append(el("summary", "Ubah skenario hujan dan tanah"), body);
   reset.type = "button"; reset.hidden = true;
-  phead.append(el("h3", "Main-main dengan skenario"), reset);
-  play.append(phead, el("p", "Geser untuk melihat bagaimana hujan dan tanah yang lebih basah mengubah tingkatnya.", "note"));
+  body.append(el("p", "Geser untuk melihat bagaimana hujan dan tanah yang lebih basah mengubah tingkatnya. Hasil yang disimpan selalu memakai data asli.", "note"));
   const start = [x.rain7, x.rain30, wetnessPct(b, x.soil)];
   const sliders = [["Hujan 7 hari terakhir", "mm", Math.max(b.r7_max, x.rain7)], ["Hujan 30 hari terakhir", "mm", Math.max(b.r30_max, x.rain30)], ["Kebasahan tanah lapisan atas", "%", 100]]
     .map(([label, unit, max], i) => {
       const box = el("div", null, "slider"), top = el("div", null, "top"), out = el("output"), s = el("input"), lab = el("label", label);
       s.type = "range"; s.min = 0; s.max = String(Math.ceil(max)); s.step = 1; s.value = String(Math.round(start[i]));
-      s.id = "s" + i; lab.htmlFor = s.id;
-      top.append(lab, out); box.append(top, s); play.append(box);
+      s.id = "s" + i; lab.htmlFor = s.id; out.htmlFor = s.id;
+      top.append(lab, out); box.append(top, s); body.append(box);
       return { s, out, unit };
     });
+  body.append(reset);
   const label = () => sliders.forEach(({ s, out, unit }) => (out.textContent = `${s.value} ${unit}`));
-  const onSlide = () => {
+  sliders.forEach(({ s }) => s.addEventListener("input", () => {
     label();
     const r7 = +sliders[0].s.value, r30 = Math.max(+sliders[1].s.value, r7), w = +sliders[2].s.value / 100;
     show(r7, r30, b.s_lo + w * (b.s_hi - b.s_lo), true);
     reset.hidden = false;
-  };
-  sliders.forEach(({ s }) => s.addEventListener("input", onSlide));
+  }));
   reset.addEventListener("click", () => {
     sliders.forEach(({ s }, i) => (s.value = String(Math.round(start[i]))));
     label(); show(x.rain7, x.rain30, x.soil, false); reset.hidden = true;
   });
   label();
 
-  const score = el("div"); score.style.display = "grid"; score.style.gap = "0.6rem";
-  score.append(line, g.box, sentence);
-  P.replaceChildren(head, score, mean, reach, slot, tiles, chart, play);
+  P.replaceChildren(head, badge, fig, sentence, g.box, mean, reach, slot, facts, actions, play);
   const level = show(x.rain7, x.rain30, x.soil, false);
-  anim([...P.children], { opacity: [0, 1], y: [10, 0] }, { duration: 0.3, delay: M?.stagger(0.04) });
-  anim(barEls, { scaleY: [0, 1] }, { ...SPRING, delay: M?.stagger(0.012, { startDelay: 0.15 }) });
   return { slot, level };
+}
+
+// ---------- timeline ----------
+const tlButtons = ["tl-prev", "tl-next", "tl-30", "tl-60"];
+function tlStatus(text, isError) {
+  tlButtons.forEach(id => ($(id).disabled = true));
+  $("tl-sub").textContent = "Pilih tempat untuk melihat peringkat hariannya.";
+  $("tl-note").textContent = "";
+  $("tl-body").replaceChildren(el("p", text, `tl-status ${isError ? "error" : "sub"}`));
+}
+function drawTimeline() {
+  const v = view, start = firstShown(), shown = v.pts.slice(start), sel = v.pts[v.sel], H = 220, n = shown.length;
+  $("tl-prev").disabled = v.sel === start && addDays(sel.day, -1) < dateInput.min;
+  $("tl-next").disabled = v.sel === v.pts.length - 1 && addDays(sel.day, 1) > dateInput.max;
+  $("tl-30").disabled = $("tl-60").disabled = v.pts.length <= 30;
+  $("tl-30").setAttribute("aria-pressed", String(range === 30)); $("tl-60").setAttribute("aria-pressed", String(range === 60));
+  $("tl-sub").textContent = `Peringkat harian, ${dateTxt(shown[0].day)} sampai ${dateTxt(shown[n - 1].day)}. Tanggal yang dipilih: ${dateTxt(sel.day)}, ${pctTxt(sel.pct)}, ${LV_NAME[sel.level]}.`;
+
+  const tl = el("div", null, "tl"), y = el("div", null, "tl-y"), scroll = el("div", null, "tl-scroll"), plot = el("div", null, "tl-plot");
+  y.setAttribute("aria-hidden", "true");
+  [[0, "0%"], [0.7, "70"], [0.8, "80"], [0.95, "95"], [0.99, "99"], [1, "100"]].forEach(([p, t]) => { const s = el("span", t); s.style.bottom = `${gaugePos(p) * H}px`; y.append(s); });
+  const top = shown.reduce((m, d) => (d.pct > m.pct ? d : m), shown[0]), low = shown.reduce((m, d) => (d.pct < m.pct ? d : m), shown[0]);
+  plot.setAttribute("role", "img");
+  plot.setAttribute("aria-label", `Peringkat harian ${name(v.b)} dari ${dateTxt(shown[0].day)} sampai ${dateTxt(shown[n - 1].day)}. Terendah ${pctTxt(low.pct)} pada ${dateTxt(low.day)}, tertinggi ${pctTxt(top.pct)} pada ${dateTxt(top.day)}. Tanggal yang dipilih, ${dateTxt(sel.day)}: ${pctTxt(sel.pct)}, ${LV_NAME[sel.level]}.`);
+
+  const bars = el("div", null, "tl-bars");
+  [0.8, 0.95, 0.99].forEach(t => { const l = el("div", null, "tl-line"); l.style.bottom = `${gaugePos(t) * H}px`; bars.append(l); });
+  shown.forEach((d, j) => {
+    const s = el("span"); s.dataset.k = String(start + j);
+    s.style.height = `${Math.max(3, gaugePos(d.pct) * H)}px`;
+    paintZone(s, d.zone);
+    if (start + j === v.sel) s.classList.add("sel");
+    s.title = `${dateTxt(d.day)}: ${pctTxt(d.pct)}, ${LV_NAME[d.level]}`;
+    bars.append(s);
+  });
+  bars.addEventListener("click", e => { const k = e.target.dataset?.k; if (k != null) stepTo(+k); });
+
+  // date labels: the selected day always, then the ends and the middle where they do not crowd it
+  const xs = el("div", null, "tl-x"), selJ = v.sel - start, marks = [selJ];
+  [0, n - 1, Math.round((n - 1) / 2)].forEach(j => { if (marks.every(o => Math.abs(o - j) > n * 0.2)) marks.push(j); });
+  marks.forEach(j => {
+    const s = el("span", dateTxt(shown[j].day), j === selJ ? "sel" : null);
+    if (j === 0) { s.classList.add("first"); s.style.left = "0"; }
+    else if (j === n - 1) { s.classList.add("last"); s.style.left = "100%"; }
+    else s.style.left = `${(j + 0.5) / n * 100}%`;
+    xs.append(s);
+  });
+  xs.setAttribute("aria-hidden", "true");
+
+  const rains = shown.map(d => d.x.rain[d.x.rain.length - 1]), peak = Math.max(...rains), peakDay = shown[rains.indexOf(peak)].day;
+  const rain = el("div", null, "tl-rain");
+  rain.setAttribute("aria-hidden", "true");
+  rains.forEach(r => { const s = el("span"); s.style.height = `${Math.max(1, 70 * r / Math.max(peak, 10))}px`; rain.append(s); });
+  plot.append(bars, xs, rain);
+  scroll.append(plot); tl.append(y, scroll);
+  $("tl-body").replaceChildren(tl, el("p", `Batang biru di bawah: hujan harian, rata-rata unit. Tertinggi ${nf.format(peak)} mm pada ${dateTxt(peakDay)}.`, "tl-rain-label"));
+  // on a narrow screen the plot scrolls: start with the selected day in view, not the oldest one
+  const selEl = bars.querySelector(".sel");
+  if (selEl) scroll.scrollLeft = Math.max(0, selEl.offsetLeft + selEl.offsetWidth / 2 - scroll.clientWidth / 2);
+
+  // IFS days more than five days old reopen from ERA5 (the source their own link would use), so they can differ a little
+  const switchDay = addDays(today(), -6), older = v.source === "ifs" && shown.some(d => d.day <= switchDay);
+  const short = v.source === "ifs" && !v.note
+    ? ` Untuk tanggal terbaru, cuaca berasal dari prakiraan ECMWF IFS, yang hanya menyimpan beberapa minggu data ke belakang, jadi garis waktunya ${v.pts.length} hari.`
+      + (older ? ` Batang sampai ${dateTxt(switchDay)} memakai prakiraan itu juga; bila diklik, hari itu dihitung ulang dengan reanalisis ERA5, jadi angkanya bisa sedikit berbeda.` : "") : "";
+  $("tl-note").textContent = v.note || `Tiap hari diberi peringkat dengan cara yang sama seperti hasil di atas, dari 30 hari cuacanya sendiri. Garis titik-titik menandai batas 80, 95 dan 99%. Klik sebuah batang, atau pakai tombol Hari sebelumnya dan Hari berikutnya, untuk membuka hasil hari itu.${short}`;
+}
+
+// ---------- comparison ----------
+const saved = [];
+let lastLocal = null;
+function renderCompare() {
+  $("h-banding").textContent = saved.length ? `Dibandingkan (${saved.length})` : "Dibandingkan";
+  $("banding-sub").textContent = saved.length ? "Hasil yang Anda simpan tetap ada selama halaman ini terbuka."
+    : "Belum ada hasil yang disimpan. Tekan \"Simpan untuk dibandingkan\" pada sebuah hasil untuk menaruhnya di sini. Hasil yang disimpan tetap ada selama halaman ini terbuka.";
+  if (!saved.length) return $("banding-tbl").replaceChildren();
+  const table = el("table"), head = el("tr"), body = el("tbody");
+  [["Tempat dan tanggal"], ["Tingkat"], ["Persentase unit", "num"], ["Hujan lokal 7 hari", "num"], ["Luas unit", "num"], ["Hapus"]]
+    .forEach(([t, c]) => { const th = el("th", t, c); th.scope = "col"; head.append(th); });
+  const thead = el("thead"); thead.append(head);
+  saved.forEach((s, i) => {
+    const tr = el("tr"), lvl = el("span", LV_NAME[s.level], "lvl"), cell = el("td"), del = el("button", "Hapus", "btn");
+    paintZone(lvl, s.zone); cell.append(lvl);
+    del.type = "button"; del.setAttribute("aria-label", `Hapus ${s.place}, ${dateTxt(s.day)}`);
+    del.addEventListener("click", () => { saved.splice(i, 1); renderCompare(); if (view) showDay(view.sel); });
+    const delCell = el("td"); delCell.append(del);
+    tr.append(el("td", `${s.place} · ${dateTxt(s.day)}`), cell, el("td", pctTxt(s.pct), "num pct"), el("td", s.local || "-", "num"), el("td", `${nf.format(s.area)} km²`, "num"), delCell);
+    body.append(tr);
+  });
+  table.append(thead, body);
+  $("banding-tbl").replaceChildren(table);
 }
 
 // ---------- start: link parameters, or an inviting empty state ----------
@@ -358,10 +520,9 @@ else {
   const box = el("div", null, "empty"), steps = el("ol", null, "steps");
   [["1", "Pilih tempat", "Klik unit berwarna biru di peta, cari nama tempat, atau pilih salah satu banjir terkenal di atas."],
    ["2", "Pilih tanggal", "Tanggalnya bisa dari 1950 sampai sembilan hari ke depan."],
-   ["3", "Baca dan mainkan", "Lihat persentase dan artinya, lalu geser skenario hujan dan tanah sendiri."]].forEach(([n, t, d]) => {
+   ["3", "Baca dan bandingkan", "Lihat persentase dan artinya, telusuri garis waktunya, lalu simpan hasil untuk dibandingkan."]].forEach(([n, t, d]) => {
     const li = el("li"), txt = el("div"); txt.append(el("strong", t), el("div", d, "sub")); li.append(el("b", n), txt); steps.append(li);
   });
   box.append(el("div", "Mulai di sini", "place"), steps);
   $("panel").replaceChildren(box);
-  anim([...steps.children], { opacity: [0, 1], x: [-10, 0] }, { duration: 0.3, delay: M?.stagger(0.08, { startDelay: 0.2 }) });
 }

@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { plan, requestUrl, inputsFrom, makeModel, features, percentile, levelOf, findBasin, findBasins,
-         cellKey, cellPoints, localUrl, rain7From, rainShare, zoneLift } from "../site/whatif.js";
+         cellKey, cellPoints, localUrl, rain7From, rainShare, zoneLift, addDays, planSeries, IFS_BACK, seriesFrom, inputsAt,
+         scoredDays } from "../site/whatif.js";
 
 const site = JSON.parse(readFileSync(new URL("../site/data/basins.json", import.meta.url)));
 const model = makeModel(JSON.parse(readFileSync(new URL("../site/data/model.json", import.meta.url))));
@@ -42,6 +43,22 @@ check("missing values are errors, not zero rain", () => {
   const c = cases[0], bad = structuredClone(c.response);
   bad[0].daily.precipitation_sum[5] = null;
   assert.throws(() => inputsFrom(bad, { source: "era5", start: c.start, end: c.end }), /tidak ada nilai hujan/);
+});
+check("timeline series: leading gaps shorten it, the scored day is unchanged, a gap inside a window is an error", () => {
+  const c = cases[0], k = 5, p = { source: "era5", start: addDays(c.start, -k), end: c.end };
+  const long = structuredClone(c.response).map(L => ({
+    daily: { time: [...Array(k)].map((_, d) => addDays(c.start, d - k)).concat(L.daily.time), precipitation_sum: Array(k).fill(null).concat(L.daily.precipitation_sum) },
+    hourly: { soil_moisture_0_to_7cm: Array(k * 24).fill(null).concat(L.hourly.soil_moisture_0_to_7cm) } }));
+  const s = seriesFrom(long, p);
+  assert.deepEqual(scoredDays(s), [s.days.length - 1]);
+  assert.deepEqual(inputsAt(s, s.days.length - 1), inputsFrom(c.response, { source: "era5", start: c.start, end: c.end }));
+  s.rain[s.days.length - 3] = null;
+  assert.deepEqual(scoredDays(s), []);
+  assert.throws(() => inputsAt(s, s.days.length - 1), /tidak ada nilai hujan/);
+  const today = "2026-11-28";
+  assert.equal(planSeries("2026-11-24", today, 60).start, addDays(today, -IFS_BACK));      // IFS: held at 90 days back
+  assert.equal(planSeries("2026-11-27", today, 60).start, "2026-08-31");                  // IFS within reach: not held
+  assert.equal(planSeries("2021-01-14", today, 60).start, "2020-10-18");                  // ERA5: 60 days plus 29 before
 });
 check("point to basin lookup", () => {
   assert.equal(findBasin(geo, 106.85, -6.2)?.id, 5060008510);    // Jakarta
